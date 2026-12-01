@@ -47,7 +47,11 @@ export default function Spectrum({
   const guideRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLOutputElement>(null);
   const axisRef = useRef<HTMLDivElement>(null);
-  const probe = useRef<{ x: number; y: number } | null>(null);
+  const probe = useRef<{ x: number; y: number } | { bin: number } | null>(null);
+  const firstBin = analyzer ? Math.ceil(MIN_HZ / analyzer.binWidth) : 0;
+  const lastBin = analyzer
+    ? Math.min(FFT_SIZE / 2, Math.floor(maxHz / analyzer.binWidth))
+    : 0;
   const ticks = useMemo(
     () => [
       MIN_HZ,
@@ -81,11 +85,6 @@ export default function Spectrum({
       return;
 
     const { binWidth } = analyzer;
-    const firstBin = Math.ceil(MIN_HZ / binWidth);
-    const lastBin = Math.min(
-      view.levels.length - 1,
-      Math.floor(maxHz / binWidth),
-    );
     const xRatios = Float64Array.from(
       { length: Math.max(0, lastBin - firstBin + 1) },
       (_, index) => frequencyRatio((firstBin + index) * binWidth, maxHz),
@@ -168,6 +167,14 @@ export default function Spectrum({
       context.closePath();
       context.fillStyle = 'rgba(95, 220, 202, 0.20)';
       context.fill();
+
+      // Values clipped by the vertical viewport are marked above the curve.
+      context.fillStyle = '#f5cd7a';
+      for (let index = 0; index < xRatios.length; index++) {
+        if (levels[firstBin + index] <= 1) continue;
+        const x = Math.max(0, Math.min(width - 1, xRatios[index] * width));
+        context.fillRect(x, 0, ratio, 4 * ratio);
+      }
     }
 
     function updateProbe() {
@@ -178,10 +185,24 @@ export default function Spectrum({
         tooltip.hidden = true;
         return;
       }
-      const hz = frequencyAt(point.x, maxHz);
-      const bin = nearestBin(hz, binWidth, firstBin, lastBin);
-      const text = `Kurzor ${formatFrequency(hz, binWidth)} · FFT bin ${bin} (${formatFrequency(bin * binWidth, binWidth)}) · ${formatDbfs(view.measured[bin])}`;
+      const pointerHz = 'x' in point ? frequencyAt(point.x, maxHz) : null;
+      const bin =
+        'bin' in point
+          ? point.bin
+          : nearestBin(pointerHz ?? MIN_HZ, binWidth, firstBin, lastBin);
+      const measured = view.measured[bin];
+      const range = measured > 1 ? ' (nad rozsahem grafu)' : '';
+      const valueText = `FFT bin ${bin} (${formatFrequency(bin * binWidth, binWidth)}) · ${formatDbfs(measured)} okamžitě${range}`;
+      const cursor =
+        pointerHz === null
+          ? ''
+          : `Kurzor ${formatFrequency(pointerHz, binWidth)} · `;
+      const text = `${cursor}${valueText}${position ? ' · křivka vyhlazená' : ''}`;
       if (tooltip.textContent !== text) tooltip.textContent = text;
+      if (canvas.getAttribute('aria-valuenow') !== String(bin))
+        canvas.setAttribute('aria-valuenow', String(bin));
+      if (canvas.getAttribute('aria-valuetext') !== valueText)
+        canvas.setAttribute('aria-valuetext', valueText);
       const x = xRatios[bin - firstBin];
       const y = spectrumY(view.levels[bin], canvas.height) / canvas.height;
       guide.style.left = `${x * 100}%`;
@@ -191,10 +212,14 @@ export default function Spectrum({
 
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
-      const horizontal = tooltipHorizontal(width, point.x * width, x * width);
+      const horizontal = tooltipHorizontal(
+        width,
+        ('x' in point ? point.x : x) * width,
+        x * width,
+      );
       tooltip.style.inlineSize = `${horizontal.width}px`;
       tooltip.style.left = `${horizontal.left}px`;
-      tooltip.style.top = `${tooltipTop(height, point.y * height, y * height, tooltip.offsetHeight, horizontal.beside)}px`;
+      tooltip.style.top = `${tooltipTop(height, ('y' in point ? point.y : y) * height, y * height, tooltip.offsetHeight, horizontal.beside)}px`;
     }
 
     function pointAt(event: PointerEvent) {
@@ -222,8 +247,50 @@ export default function Spectrum({
     }
 
     function leave(event: PointerEvent) {
-      if (event.pointerType === 'touch') return;
+      if (
+        event.pointerType === 'touch' ||
+        (probe.current && 'bin' in probe.current)
+      )
+        return;
       probe.current = null;
+      updateProbe();
+    }
+
+    function focus() {
+      if (!probe.current) probe.current = { bin: firstBin };
+      updateProbe();
+    }
+
+    function blur() {
+      if (probe.current && 'bin' in probe.current) {
+        probe.current = null;
+        updateProbe();
+      }
+    }
+
+    function keyDown(event: KeyboardEvent) {
+      const current = Number(canvas?.getAttribute('aria-valuenow') ?? firstBin);
+      let bin: number;
+      switch (event.key) {
+        case 'ArrowLeft':
+        case 'ArrowDown':
+          bin = Math.max(firstBin, current - 1);
+          break;
+        case 'ArrowRight':
+        case 'ArrowUp':
+          bin = Math.min(lastBin, current + 1);
+          break;
+        case 'Home':
+          bin = firstBin;
+          break;
+        case 'End':
+          bin = lastBin;
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      probe.current = { bin };
       updateProbe();
     }
 
@@ -248,6 +315,9 @@ export default function Spectrum({
       render();
     }
 
+    canvas.addEventListener('focus', focus);
+    canvas.addEventListener('blur', blur);
+    canvas.addEventListener('keydown', keyDown);
     canvas.addEventListener('pointermove', hover);
     canvas.addEventListener('pointerdown', pointAt);
     canvas.addEventListener('pointerleave', leave);
@@ -276,11 +346,24 @@ export default function Spectrum({
     return () => {
       if (frameId !== undefined) cancelAnimationFrame(frameId);
       observer.disconnect();
+      canvas.removeEventListener('focus', focus);
+      canvas.removeEventListener('blur', blur);
+      canvas.removeEventListener('keydown', keyDown);
       canvas.removeEventListener('pointermove', hover);
       canvas.removeEventListener('pointerdown', pointAt);
       canvas.removeEventListener('pointerleave', leave);
     };
-  }, [analyzer, view, maxHz, offset, position, sampleRate, ticks]);
+  }, [
+    analyzer,
+    view,
+    firstBin,
+    lastBin,
+    maxHz,
+    offset,
+    position,
+    sampleRate,
+    ticks,
+  ]);
 
   return (
     <section className="spectrum" aria-labelledby="spectrum-title">
@@ -296,9 +379,14 @@ export default function Spectrum({
             basech jsou body na logaritmické ose řidší. Křivka je pouze graficky
             spojuje a šedý okraj označuje úsek před prvním zobrazeným bodem.
             {analyzer.frameCount < FFT_SIZE &&
-              ' Krátký záznam má nižší rozlišení i po doplnění nul.'}
+              ' U krátkého úseku jsou amplituda a poloha špičky pouze odhady. Doplnění nul nezvyšuje rozlišení.'}
           </figcaption>
-          <p>Amplituda v dBFS (0 dBFS = plná amplituda sinusového tónu)</p>
+          <p id="spectrum-probe-help">
+            Amplituda v dBFS. Žluté značky u horního okraje označují hodnoty nad
+            0 dBFS. Křivka je při přehrávání časově vyhlazená. Sonda ukazuje
+            okamžitou hodnotu FFT binu. Sondu lze ovládat šipkami, myší nebo
+            klepnutím.
+          </p>
           <div className="spectrum-chart">
             <div className="spectrum-marks" aria-hidden="true">
               {levelsDb.map((level) => (
@@ -309,8 +397,14 @@ export default function Spectrum({
               <div className="spectrum-plot">
                 <canvas
                   ref={canvasRef}
-                  role="img"
-                  aria-label={`Logaritmické spektrum od 20 do ${format.format(maxHz)} Hz se stupnicí od −80 do 0 dBFS. Frekvenci zobrazíte najetím nebo klepnutím.`}
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="Frekvenční sonda"
+                  aria-describedby="spectrum-probe-help"
+                  aria-valuemin={firstBin}
+                  aria-valuemax={lastBin}
+                  aria-valuenow={firstBin}
+                  aria-valuetext={`FFT bin ${firstBin}`}
                 />
                 <span
                   ref={guideRef}

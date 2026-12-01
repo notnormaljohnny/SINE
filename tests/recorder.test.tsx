@@ -471,6 +471,9 @@ describe('modul nahrávání v DOM', () => {
             Math.abs(x - binX) < 0.001 && Math.abs(y - firstY) < 0.001,
         ),
       ).toBe(true);
+      expect(container.querySelector('.spectrum-tooltip')?.textContent).toMatch(
+        /dBFS okamžitě.*křivka vyhlazená/,
+      );
       const second = plotAt(10.4, 350);
       expect(parseFloat(guide.style.top)).toBeGreaterThan(firstY);
       expect((parseFloat(guide.style.left) * 640) / 100).toBeCloseTo(binX);
@@ -720,6 +723,65 @@ describe('modul nahrávání v DOM', () => {
     expect(parseFloat(guide.style.left)).toBeCloseTo(100);
     chart.dispatchEvent(new MouseEvent('pointerleave'));
     expect(guide.hidden).toBe(true);
+    expect(tooltip.hidden).toBe(true);
+  });
+
+  it('označí hodnoty nad 0 dBFS a zpřístupní sondu klávesnicí i čtečce', async () => {
+    const buffer = audioBuffer(2, 32000);
+    buffer.getChannelData(0).fill(1);
+    buffer.getChannelData(1).fill(1);
+    decode.mockResolvedValueOnce(buffer);
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const chart = container.querySelector<HTMLCanvasElement>(
+      'canvas[role=slider]',
+    )!;
+    const tooltip =
+      container.querySelector<HTMLOutputElement>('.spectrum-tooltip')!;
+    expect(chart.tabIndex).toBe(0);
+    expect(chart.getAttribute('aria-label')).toBe('Frekvenční sonda');
+    expect(
+      container.querySelector('.spectrum figcaption')?.textContent,
+    ).toMatch(/amplituda a poloha špičky pouze odhady/);
+    Object.defineProperties(chart, {
+      clientWidth: { value: 640 },
+      clientHeight: { value: 100 },
+    });
+    drawing.fillRect.mockClear();
+    resizeCallbacks.get(chart)!();
+    expect(
+      drawing.fillRect.mock.calls.some(
+        ([, y, width, height]) => y === 0 && width === 1 && height === 4,
+      ),
+    ).toBe(true);
+
+    chart.focus();
+    expect(document.activeElement).toBe(chart);
+    expect(chart.getAttribute('aria-valuenow')).toBe('3');
+    expect(chart.getAttribute('aria-valuetext')).toMatch(
+      /FFT bin 3.*6 dBFS okamžitě.*nad rozsahem grafu/,
+    );
+    expect(tooltip.hidden).toBe(false);
+    expect(tooltip.textContent).toBe(chart.getAttribute('aria-valuetext'));
+    function key(name: string) {
+      const event = new KeyboardEvent('keydown', {
+        key: name,
+        cancelable: true,
+      });
+      chart.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+    key('ArrowRight');
+    expect(chart.getAttribute('aria-valuenow')).toBe('4');
+    expect(chart.getAttribute('aria-valuetext')).toContain('≈ 31 Hz');
+    key('ArrowDown');
+    key('ArrowLeft');
+    expect(chart.getAttribute('aria-valuenow')).toBe('3');
+    key('End');
+    expect(chart.getAttribute('aria-valuenow')).toBe('2048');
+    key('Home');
+    expect(chart.getAttribute('aria-valuenow')).toBe('3');
+    chart.blur();
     expect(tooltip.hidden).toBe(true);
   });
 
