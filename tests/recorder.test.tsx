@@ -450,10 +450,28 @@ describe('modul nahrávání v DOM', () => {
         expect(peaks.length).toBeGreaterThan(0);
         return peaks.map(([x]) => x);
       }
-      const first = plotAt(10.1, 100);
-      const second = plotAt(10.4, 350);
       const x = (frequency: number) =>
         (640 * Math.log(frequency / 20)) / Math.log(16000 / 20);
+      vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        width: 640,
+      } as DOMRect);
+      const guide = container.querySelector<HTMLElement>('.spectrum-guide')!;
+      chart.dispatchEvent(new MouseEvent('pointermove', { clientX: x(440) }));
+
+      const first = plotAt(10.1, 100);
+      expect(guide.hidden).toBe(false);
+      const binX = (parseFloat(guide.style.left) * 640) / 100;
+      const firstY = parseFloat(guide.style.top);
+      expect(
+        drawing.lineTo.mock.calls.some(
+          ([x, y]) =>
+            Math.abs(x - binX) < 0.001 && Math.abs(y - firstY) < 0.001,
+        ),
+      ).toBe(true);
+      const second = plotAt(10.4, 350);
+      expect(parseFloat(guide.style.top)).toBeGreaterThan(firstY);
+      expect((parseFloat(guide.style.left) * 640) / 100).toBeCloseTo(binX);
       expect(first.some((pixel) => Math.abs(pixel - x(440)) < 5)).toBe(true);
       expect(second.some((pixel) => Math.abs(pixel - x(880)) < 5)).toBe(true);
 
@@ -579,10 +597,60 @@ describe('modul nahrávání v DOM', () => {
     canvas.dispatchEvent(pointer);
     const tooltip =
       container.querySelector<HTMLOutputElement>('.spectrum-tooltip')!;
+    const guide = container.querySelector<HTMLElement>('.spectrum-guide')!;
+    expect(guide.hidden).toBe(false);
+    const touchLeave = new MouseEvent('pointerleave');
+    Object.defineProperty(touchLeave, 'pointerType', { value: 'touch' });
+    canvas.dispatchEvent(touchLeave);
+    expect(guide.hidden).toBe(false);
     expect(tooltip.hidden).toBe(false);
     expect(tooltip.textContent).toMatch(
       /Kurzor ≈ .* Hz · FFT bin \d+ \(≈ .* Hz\) · .*dBFS/,
     );
+  });
+
+  it('ukotví sondu na dostupný bin a zobrazí ticho u spodního okraje i po změně velikosti', async () => {
+    const silent = audioBuffer(16000, 32000);
+    silent.getChannelData(0).fill(0);
+    silent.getChannelData(1).fill(0);
+    decode.mockResolvedValueOnce(silent);
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const chart =
+      container.querySelector<HTMLCanvasElement>('.spectrum canvas')!;
+    const guide = container.querySelector<HTMLElement>('.spectrum-guide')!;
+    const tooltip =
+      container.querySelector<HTMLOutputElement>('.spectrum-tooltip')!;
+    expect(guide.hidden).toBe(true);
+
+    let width = 400;
+    let height = 100;
+    Object.defineProperties(chart, {
+      clientWidth: { get: () => width },
+      clientHeight: { get: () => height },
+    });
+    vi.spyOn(chart, 'getBoundingClientRect').mockImplementation(
+      () => ({ left: 10, width }) as DOMRect,
+    );
+    resizeCallbacks.get(chart)!();
+
+    chart.dispatchEvent(new MouseEvent('pointermove', { clientX: 0 }));
+    expect(tooltip.textContent).toContain('FFT bin 3');
+    expect(tooltip.textContent).toContain('−∞ dBFS');
+    expect(parseFloat(guide.style.top)).toBeCloseTo(99.5);
+    expect(parseFloat(guide.style.left)).toBeGreaterThan(0);
+
+    chart.dispatchEvent(new MouseEvent('pointermove', { clientX: 1000 }));
+    expect(tooltip.textContent).toContain('FFT bin 2048');
+    expect(parseFloat(guide.style.left)).toBeCloseTo(100);
+    width = 200;
+    height = 50;
+    resizeCallbacks.get(chart)!();
+    expect(parseFloat(guide.style.top)).toBeCloseTo(99);
+    expect(parseFloat(guide.style.left)).toBeCloseTo(100);
+    chart.dispatchEvent(new MouseEvent('pointerleave'));
+    expect(guide.hidden).toBe(true);
+    expect(tooltip.hidden).toBe(true);
   });
 
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {

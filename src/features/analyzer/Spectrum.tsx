@@ -14,6 +14,13 @@ import {
   toDbfs,
 } from './spectrumScale';
 
+function spectrumY(amplitude: number, height: number) {
+  return Math.max(
+    0.5,
+    Math.min(height - 0.5, (toDbfs(amplitude) / MIN_DB) * height),
+  );
+}
+
 const SMOOTHING_MS = 70;
 const frequencies = [50, 100, 200, 500, 1000, 2000, 5000, 10000];
 const levelsDb = [0, -20, -40, -60, -80];
@@ -35,6 +42,7 @@ export default function Spectrum({
   );
   const maxHz = Math.min(20_000, sampleRate / 2);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const guideRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLOutputElement>(null);
   const axisRef = useRef<HTMLDivElement>(null);
   const probe = useRef<number | null>(null);
@@ -55,6 +63,7 @@ export default function Spectrum({
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
+    const guide = guideRef.current;
     const tooltip = tooltipRef.current;
     const axis = axisRef.current;
     if (
@@ -62,6 +71,7 @@ export default function Spectrum({
       !context ||
       !analyzer ||
       !view ||
+      !guide ||
       !tooltip ||
       !axis ||
       maxHz <= MIN_HZ
@@ -116,58 +126,43 @@ export default function Spectrum({
       }
       context.stroke();
 
+      if (!xRatios.length) return;
       const baseline = height - 0.5;
-      const y = (amplitude: number) =>
-        Math.max(
-          0.5,
-          Math.min(baseline, (toDbfs(amplitude) / MIN_DB) * height),
-        );
+      const firstX = xRatios[0] * width;
+      const lastX = xRatios[xRatios.length - 1] * width;
       context.beginPath();
-      let column = -1;
-      let peak = 0;
-      let firstX = 0;
-      function point() {
-        const x = column + 0.5;
-        if (column === firstX) context.moveTo(x, y(peak));
-        else context.lineTo(x, y(peak));
-      }
-
-      // Keep the strongest measured bin if several frequencies share a pixel.
-      for (let index = 0; index < xRatios.length; index++) {
-        const x = Math.min(
-          width - 1,
-          Math.max(0, Math.floor(xRatios[index] * width)),
+      context.moveTo(firstX, spectrumY(levels[firstBin], height));
+      // Keep every measured bin on the curve, including bins sharing a pixel.
+      for (let index = 1; index < xRatios.length; index++) {
+        context.lineTo(
+          xRatios[index] * width,
+          spectrumY(levels[firstBin + index], height),
         );
-        if (x !== column) {
-          if (column >= 0) point();
-          else firstX = x;
-          column = x;
-          peak = 0;
-        }
-        peak = Math.max(peak, levels[firstBin + index]);
       }
-      if (column < 0) return;
-      point();
       context.strokeStyle = '#8ceadc';
       context.stroke();
-      context.lineTo(column + 0.5, baseline);
-      context.lineTo(firstX + 0.5, baseline);
+      context.lineTo(lastX, baseline);
+      context.lineTo(firstX, baseline);
       context.closePath();
       context.fillStyle = 'rgba(95, 220, 202, 0.20)';
       context.fill();
     }
 
-    function updateTooltip() {
-      if (!tooltip) return;
+    function updateProbe() {
+      if (!tooltip || !canvas || !guide || !view) return;
       const ratio = probe.current;
       if (ratio === null || firstBin > lastBin) {
+        guide.hidden = true;
         tooltip.hidden = true;
         return;
       }
       const hz = frequencyAt(ratio, maxHz);
       const bin = nearestBin(hz, binWidth, firstBin, lastBin);
       tooltip.textContent = `Kurzor ${formatFrequency(hz, binWidth)} · FFT bin ${bin} (${formatFrequency(bin * binWidth, binWidth)}) · ${formatDbfs(view?.measured[bin] ?? 0)}`;
-      tooltip.style.setProperty('--probe-x', `${ratio * 100}%`);
+      guide.style.left = `${xRatios[bin - firstBin] * 100}%`;
+      const top = spectrumY(view.levels[bin], canvas.height) / canvas.height;
+      guide.style.top = `${top * 100}%`;
+      guide.hidden = false;
       tooltip.hidden = false;
     }
 
@@ -179,7 +174,7 @@ export default function Spectrum({
         0,
         Math.min(1, (event.clientX - bounds.left) / bounds.width),
       );
-      updateTooltip();
+      updateProbe();
     }
 
     function hover(event: PointerEvent) {
@@ -189,12 +184,12 @@ export default function Spectrum({
     function leave(event: PointerEvent) {
       if (event.pointerType === 'touch') return;
       probe.current = null;
-      updateTooltip();
+      updateProbe();
     }
 
     const render = () => {
       draw(canvas, context, view.levels);
-      updateTooltip();
+      updateProbe();
     };
     function resize() {
       if (axis) {
@@ -262,6 +257,14 @@ export default function Spectrum({
               ' Krátký záznam má nižší rozlišení i po doplnění nul.'}
           </figcaption>
           <p>Amplituda v dBFS (0 dBFS = plná amplituda sinusového tónu)</p>
+          <div className="spectrum-readout">
+            <output
+              ref={tooltipRef}
+              className="spectrum-tooltip"
+              aria-live="off"
+              hidden
+            />
+          </div>
           <div className="spectrum-chart">
             <div className="spectrum-marks" aria-hidden="true">
               {levelsDb.map((level) => (
@@ -275,10 +278,10 @@ export default function Spectrum({
                   role="img"
                   aria-label={`Logaritmické spektrum od 20 do ${format.format(maxHz)} Hz se stupnicí od −80 do 0 dBFS. Frekvenci zobrazíte najetím nebo klepnutím.`}
                 />
-                <output
-                  ref={tooltipRef}
-                  className="spectrum-tooltip"
-                  aria-live="off"
+                <span
+                  ref={guideRef}
+                  className="spectrum-guide"
+                  aria-hidden="true"
                   hidden
                 />
               </div>

@@ -252,17 +252,33 @@ h1 {
   position: relative;
 }
 
+.spectrum-readout {
+  min-block-size: 2.8rem;
+}
+
 .spectrum-tooltip {
-  position: absolute;
-  top: 0.35rem;
-  left: clamp(0px, var(--probe-x) - 7rem, 100% - min(15rem, 100%));
-  inline-size: min(15rem, 100%);
-  box-sizing: border-box;
-  padding: 0.3rem 0.45rem;
-  border: 1px solid #52717b;
-  border-radius: 0.3rem;
-  background: #101f2a;
-  color: #eaf3f3;
   font-size: 0.8rem;
+  color: #eaf3f3;
+}
+
+.spectrum-guide {
+  position: absolute;
+  bottom: 0;
+  inline-size: 1px;
+  background: rgb(245 205 122 / 55%);
+  transform: translateX(-50%);
   pointer-events: none;
+}
+
+.spectrum-guide::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: #f5cd7a;
+  box-shadow: 0 0 0 1px #0c151c;
+  transform: translate(-50%, -50%);
 }
