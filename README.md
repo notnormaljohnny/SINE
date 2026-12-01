@@ -29,7 +29,7 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 Verze 0.2.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a zůstává v paměti prohlížeče.
 
-Po dokončení záznamu se pod časovým grafem zobrazí frekvenční spektrum až do 5000 Hz nebo do Nyquistovy frekvence, pokud je nižší. FFT používá až 4096 mono vzorků ze středu záznamu a Hannovo okno. Výška špiček se zobrazuje v procentech maxima daného pásma. Krátký záznam má menší frekvenční rozlišovací schopnost i po doplnění nul pro FFT.
+Při přehrávání záznamu sleduje spektrum aktuální úsek uloženého mono PCM. Používá až 4096 skutečných vzorků, Hannovo okno a logaritmickou osu od 20 Hz do 20 kHz nebo Nyquistovy frekvence. Osa amplitudy je v dBFS a časové vyhlazení ovlivňuje jen graf. Krátký záznam má nižší skutečné frekvenční rozlišení i po doplnění nul pro FFT.
 
 ## Ruční ověření nahrávání
 

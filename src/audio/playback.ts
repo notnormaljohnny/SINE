@@ -1,6 +1,12 @@
 import type { PcmSignal } from '../dsp/pcm';
 
-export async function playPcm(pcm: PcmSignal, signal: AbortSignal) {
+export type PlaybackPosition = () => number | null;
+
+export async function playPcm(
+  pcm: PcmSignal,
+  signal: AbortSignal,
+  onStart: (position: PlaybackPosition) => void,
+) {
   signal.throwIfAborted();
   const context = new AudioContext();
   let source: AudioBufferSourceNode | undefined;
@@ -43,9 +49,33 @@ export async function playPcm(pcm: PcmSignal, signal: AbortSignal) {
     node.connect(context.destination);
 
     await new Promise<void>((resolve) => {
-      finish = resolve;
-      node.onended = () => resolve();
-      node.start();
+      let active = true;
+      finish = () => {
+        active = false;
+        resolve();
+      };
+      node.onended = finish;
+      const started = context.currentTime;
+      node.start(started);
+      onStart(() => {
+        if (!active || signal.aborted) return null;
+        const timestamp = context.getOutputTimestamp?.();
+        const outputTime = timestamp?.contextTime ?? NaN;
+        const outputMeasuredAt = timestamp?.performanceTime ?? NaN;
+        // Prefer the output clock while the context is actively rendering.
+        const position =
+          context.state === 'running' &&
+          Number.isFinite(outputTime) &&
+          Number.isFinite(outputMeasuredAt) &&
+          outputMeasuredAt > 0
+            ? Math.min(
+                context.currentTime,
+                outputTime +
+                  Math.max(0, performance.now() - outputMeasuredAt) / 1000,
+              )
+            : context.currentTime;
+        return Math.max(0, Math.min(pcm.duration, position - started));
+      });
     });
   } finally {
     signal.removeEventListener('abort', onAbort);

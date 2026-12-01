@@ -63,7 +63,10 @@ export default function Recorder() {
       {pcm && (
         <>
           <Waveform pcm={pcm} />
-          <Spectrum pcm={pcm} />
+          <Spectrum
+            pcm={pcm}
+            position={state.status === 'playing' ? state.position : undefined}
+          />
         </>
       )}
       <div className="recorder-controls">

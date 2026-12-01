@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { analyzeSpectrum, FFT_SIZE } from '../src/dsp/spectrum';
+import {
+  analyzeSpectrum,
+  createSpectrumAnalyzer,
+  FFT_SIZE,
+} from '../src/dsp/spectrum';
 
 function tone(frequency: number, sampleRate: number, amplitude = 1) {
   return Float32Array.from(
@@ -89,4 +93,27 @@ it('odmítne prázdná a neplatná data', () => {
   for (const rate of [0, -1, Infinity, NaN, Number.MIN_VALUE]) {
     expect(analyzeSpectrum(Float32Array.of(1), rate)).toBeNull();
   }
+});
+
+it('sleduje polohu v nahrávce a používá stejnou pracovní paměť', () => {
+  const sampleRate = 40960;
+  const samples = new Float32Array(FFT_SIZE * 4);
+  samples.set(tone(440, sampleRate));
+  samples.set(tone(440, sampleRate), FFT_SIZE);
+  samples.set(tone(880, sampleRate), FFT_SIZE * 2);
+  samples.set(tone(880, sampleRate), FFT_SIZE * 3);
+  const original = samples.slice();
+  const analyzer = createSpectrumAnalyzer(samples, sampleRate)!;
+  const first = analyzer.atFrame(FFT_SIZE)!;
+  expect(first.startFrame).toBe(FFT_SIZE / 2);
+  expect(peak(first.amplitudes)).toBe(44);
+  const second = analyzer.atFrame(FFT_SIZE * 3)!;
+  expect(second).toBe(first);
+  expect(second.startFrame).toBe(FFT_SIZE * 2.5);
+  expect(peak(second.amplitudes)).toBe(88);
+  expect(analyzer.atFrame(0)?.startFrame).toBe(0);
+  expect(analyzer.atFrame(samples.length)?.startFrame).toBe(
+    samples.length - FFT_SIZE,
+  );
+  expect(samples).toEqual(original);
 });

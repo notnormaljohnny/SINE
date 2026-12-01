@@ -184,3 +184,30 @@ h1 {
   color: #bacbd0;
   font-size: 0.875rem;
 }
+
+.spectrum-axis {
+  position: relative;
+  min-height: 1.4em;
+  margin-top: 0.3rem;
+  color: #bacbd0;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.spectrum-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.spectrum-axis span:first-child,
+.spectrum-axis span:last-child {
+  transform: none;
+}
+
+.spectrum-axis span:first-child {
+  left: 0;
+}
+
+.spectrum-axis span:last-child {
+  right: 0;
+}

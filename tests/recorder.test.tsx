@@ -87,11 +87,20 @@ const drawing = {
   moveTo: vi.fn(),
   lineTo: vi.fn(),
   stroke: vi.fn(),
+  closePath: vi.fn(),
+  fill: vi.fn(),
 };
 const raf = vi.fn<(callback: FrameRequestCallback) => number>(() => 123);
 const cancelFrame = vi.fn();
 
+let audioTime = 0;
+const outputTimestamp = vi.fn<() => AudioTimestamp | undefined>();
+
 class Context {
+  get currentTime() {
+    return audioTime;
+  }
+  getOutputTimestamp = outputTimestamp;
   state = 'running';
   destination = {};
   resume = resume;
@@ -136,6 +145,8 @@ describe('modul nahrávání v DOM', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    audioTime = 0;
+    outputTimestamp.mockReset();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('isSecureContext', true);
     vi.stubGlobal('MediaRecorder', RecorderApi);
@@ -376,24 +387,80 @@ describe('modul nahrávání v DOM', () => {
     },
   );
 
-  it('zobrazí spektrum až pro hotové PCM a odstraní je spolu s nahrávkou', async () => {
-    await click('Spustit nahrávání');
-    expect(container.querySelector('#spectrum-title')).toBeNull();
-    await click('Zastavit nahrávání');
-    expect(container.querySelector('#spectrum-title')?.textContent).toBe(
-      'Frekvenční spektrum',
-    );
-    expect(container.querySelectorAll('canvas')).toHaveLength(2);
-    expect(
-      container.querySelector('.spectrum figcaption')?.textContent,
-    ).toMatch(/Střed nahrávky.*4\s096 skutečných vzorků/);
-    await click('Přehrát nahrávku');
-    expect(node.start).toHaveBeenCalledOnce();
-    expect(container.querySelector('#spectrum-title')).not.toBeNull();
-    await click('Smazat nahrávku');
-    expect(container.querySelector('#spectrum-title')).toBeNull();
-    expect(container.querySelectorAll('canvas')).toHaveLength(0);
-  });
+  it.each(['ručně', 'přirozeně'])(
+    'sleduje výstupní audio hodiny a ukončí spektrum (%s)',
+    async (ending) => {
+      const rate = 32000;
+      const buffer = audioBuffer(16000, rate);
+      const signal = Float32Array.from(
+        { length: 16000 },
+        (_, frame) =>
+          0.6 *
+          Math.sin((2 * Math.PI * (frame < 8000 ? 440 : 880) * frame) / rate),
+      );
+      for (let channel = 0; channel < 2; channel++)
+        buffer.getChannelData(channel).set(signal);
+      decode.mockResolvedValueOnce(buffer);
+      await click('Spustit nahrávání');
+      expect(container.querySelector('#spectrum-title')).toBeNull();
+      await click('Zastavit nahrávání');
+      const chart = container.querySelector('.spectrum canvas')!;
+      Object.defineProperties(chart, {
+        clientWidth: { value: 640 },
+        clientHeight: { value: 100 },
+      });
+      expect(container.querySelector('#spectrum-title')?.textContent).toBe(
+        'Frekvenční spektrum',
+      );
+      expect(container.querySelectorAll('canvas')).toHaveLength(2);
+      expect(
+        container.querySelector('.spectrum figcaption')?.textContent,
+      ).toMatch(/128\s*ms/);
+
+      audioTime = 10;
+      raf.mockClear();
+      cancelFrame.mockClear();
+      await click('Přehrát nahrávku');
+      expect(node.start).toHaveBeenCalledExactlyOnceWith(10);
+      expect(
+        container.querySelector('.spectrum figcaption')?.textContent,
+      ).toMatch(/Živý analyzér/);
+
+      function plotAt(outputTime: number, animationTime: number) {
+        // Render time can be ahead of the sound already sent to the output.
+        audioTime = 10.49;
+        outputTimestamp.mockReturnValue({
+          contextTime: outputTime,
+          performanceTime: performance.now(),
+        });
+        drawing.lineTo.mockClear();
+        raf.mock.lastCall?.[0](animationTime);
+        const peaks = drawing.lineTo.mock.calls.filter(
+          ([x, y]) => x > 0 && x < 640 && y < 12,
+        );
+        expect(peaks.length).toBeGreaterThan(0);
+        return peaks.map(([x]) => x);
+      }
+      const first = plotAt(10.1, 100);
+      const second = plotAt(10.4, 350);
+      const x = (frequency: number) =>
+        (640 * Math.log(frequency / 20)) / Math.log(16000 / 20);
+      expect(first.some((pixel) => Math.abs(pixel - x(440)) < 5)).toBe(true);
+      expect(second.some((pixel) => Math.abs(pixel - x(880)) < 5)).toBe(true);
+
+      const scheduled = raf.mock.lastCall?.[0];
+      if (ending === 'ručně') await click('Zastavit přehrávání');
+      else await act(async () => node.onended?.());
+      expect(cancelFrame).toHaveBeenCalledWith(123);
+      const frameCount = raf.mock.calls.length;
+      scheduled?.(500);
+      expect(raf.mock.calls).toHaveLength(frameCount);
+      expect(container.querySelector('#spectrum-title')).not.toBeNull();
+      await click('Smazat nahrávku');
+      expect(container.querySelector('#spectrum-title')).toBeNull();
+      expect(container.querySelectorAll('canvas')).toHaveLength(0);
+    },
+  );
 
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {
     let permit!: (stream: unknown) => void;

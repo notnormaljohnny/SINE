@@ -10,7 +10,7 @@ import {
   preparePcmCapture,
   type PcmPreview,
 } from '../../audio/pcmCapture';
-import { playPcm } from '../../audio/playback';
+import { playPcm, type PlaybackPosition } from '../../audio/playback';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
 
 type RecorderState =
@@ -21,7 +21,8 @@ type RecorderState =
       analyser?: AnalyserNode;
       preview?: PcmPreview;
     }
-  | { status: 'ready' | 'playing'; pcm: PcmSignal }
+  | { status: 'ready'; pcm: PcmSignal }
+  | { status: 'playing'; pcm: PcmSignal; position?: PlaybackPosition }
   | { status: 'error'; message: string; pcm?: PcmSignal };
 
 export function useRecorder() {
@@ -165,7 +166,9 @@ export function useRecorder() {
     operation.current = controller;
     setState({ status: 'playing', pcm });
     try {
-      await playPcm(pcm, controller.signal);
+      await playPcm(pcm, controller.signal, (position) => {
+        setState({ status: 'playing', pcm, position });
+      });
       if (!controller.signal.aborted) setState({ status: 'ready', pcm });
     } catch {
       if (!controller.signal.aborted) {
