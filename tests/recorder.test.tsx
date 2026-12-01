@@ -83,15 +83,27 @@ const analyser = {
 const liveSource = { connect: vi.fn(), disconnect: vi.fn() };
 const drawing = {
   clearRect: vi.fn(),
+  fillRect: vi.fn(),
+  bezierCurveTo: vi.fn(),
   beginPath: vi.fn(),
   moveTo: vi.fn(),
   lineTo: vi.fn(),
   stroke: vi.fn(),
+  closePath: vi.fn(),
+  fill: vi.fn(),
 };
 const raf = vi.fn<(callback: FrameRequestCallback) => number>(() => 123);
 const cancelFrame = vi.fn();
+const resizeCallbacks = new Map<Element, () => void>();
+
+let audioTime = 0;
+const outputTimestamp = vi.fn<() => AudioTimestamp | undefined>();
 
 class Context {
+  get currentTime() {
+    return audioTime;
+  }
+  getOutputTimestamp = outputTimestamp;
   state = 'running';
   destination = {};
   resume = resume;
@@ -136,6 +148,9 @@ describe('modul nahrávání v DOM', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    resizeCallbacks.clear();
+    audioTime = 0;
+    outputTimestamp.mockReset();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.stubGlobal('isSecureContext', true);
     vi.stubGlobal('MediaRecorder', RecorderApi);
@@ -146,8 +161,15 @@ describe('modul nahrávání v DOM', () => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        observe() {}
-        disconnect() {}
+        private target?: Element;
+        constructor(private callback: () => void) {}
+        observe(target: Element) {
+          this.target = target;
+          resizeCallbacks.set(target, this.callback);
+        }
+        disconnect() {
+          if (this.target) resizeCallbacks.delete(this.target);
+        }
       },
     );
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
@@ -375,6 +397,393 @@ describe('modul nahrávání v DOM', () => {
       expect(closeContext).toHaveBeenCalledTimes(1);
     },
   );
+
+  it.each(['ručně', 'přirozeně'])(
+    'sleduje výstupní audio hodiny a ukončí spektrum (%s)',
+    async (ending) => {
+      const rate = 32000;
+      const buffer = audioBuffer(16000, rate);
+      const signal = Float32Array.from(
+        { length: 16000 },
+        (_, frame) =>
+          0.6 *
+          Math.sin((2 * Math.PI * (frame < 8000 ? 440 : 880) * frame) / rate),
+      );
+      for (let channel = 0; channel < 2; channel++)
+        buffer.getChannelData(channel).set(signal);
+      decode.mockResolvedValueOnce(buffer);
+      await click('Spustit nahrávání');
+      expect(container.querySelector('#spectrum-title')).toBeNull();
+      await click('Zastavit nahrávání');
+      const chart = container.querySelector('.spectrum canvas')!;
+      Object.defineProperties(chart, {
+        clientWidth: { value: 640 },
+        clientHeight: { value: 100 },
+      });
+      expect(container.querySelector('#spectrum-title')?.textContent).toBe(
+        'Frekvenční spektrum',
+      );
+      expect(container.querySelectorAll('canvas')).toHaveLength(2);
+      expect(
+        container.querySelector('.spectrum figcaption')?.textContent,
+      ).toMatch(/128\s*ms/);
+
+      audioTime = 10;
+      raf.mockClear();
+      cancelFrame.mockClear();
+      await click('Přehrát nahrávku');
+      expect(node.start).toHaveBeenCalledExactlyOnceWith(10, 0);
+      expect(
+        container.querySelector('.spectrum figcaption')?.textContent,
+      ).toMatch(/Živý analyzér/);
+
+      function plotAt(outputTime: number, animationTime: number) {
+        // Render time can be ahead of the sound already sent to the output.
+        audioTime = 10.49;
+        outputTimestamp.mockReturnValue({
+          contextTime: outputTime,
+          performanceTime: performance.now(),
+        });
+        drawing.lineTo.mockClear();
+        raf.mock.lastCall?.[0](animationTime);
+        const peaks = drawing.lineTo.mock.calls.filter(
+          ([x, y]) => x > 0 && x < 640 && y < 12,
+        );
+        expect(peaks.length).toBeGreaterThan(0);
+        return peaks.map(([x]) => x);
+      }
+      const x = (frequency: number) =>
+        (640 * Math.log(frequency / 20)) / Math.log(16000 / 20);
+      vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        width: 640,
+      } as DOMRect);
+      const guide = container.querySelector<HTMLElement>('.spectrum-guide')!;
+      chart.dispatchEvent(new MouseEvent('pointermove', { clientX: x(440) }));
+
+      const first = plotAt(10.1, 100);
+      expect(guide.hidden).toBe(false);
+      const binX = (parseFloat(guide.style.left) * 640) / 100;
+      const firstY = parseFloat(guide.style.top);
+      expect(
+        drawing.lineTo.mock.calls.some(
+          ([x, y]) =>
+            Math.abs(x - binX) < 0.001 && Math.abs(y - firstY) < 0.001,
+        ),
+      ).toBe(true);
+      expect(container.querySelector('.spectrum-tooltip')?.textContent).toMatch(
+        /dBFS okamžitě.*křivka vyhlazená/,
+      );
+      const second = plotAt(10.4, 350);
+      expect(parseFloat(guide.style.top)).toBeGreaterThan(firstY);
+      expect((parseFloat(guide.style.left) * 640) / 100).toBeCloseTo(binX);
+      expect(first.some((pixel) => Math.abs(pixel - x(440)) < 5)).toBe(true);
+      expect(second.some((pixel) => Math.abs(pixel - x(880)) < 5)).toBe(true);
+
+      const scheduled = raf.mock.lastCall?.[0];
+      if (ending === 'ručně') await click('Zastavit přehrávání');
+      else await act(async () => node.onended?.());
+      expect(cancelFrame).toHaveBeenCalledWith(123);
+      const frameCount = raf.mock.calls.length;
+      scheduled?.(500);
+      expect(raf.mock.calls).toHaveLength(frameCount);
+      expect(container.querySelector('#spectrum-title')).not.toBeNull();
+      await click('Smazat nahrávku');
+      expect(container.querySelector('#spectrum-title')).toBeNull();
+      expect(container.querySelectorAll('canvas')).toHaveLength(0);
+    },
+  );
+
+  it('přesune se na začátek, střed i konec a při pauze nespustí zvuk', async () => {
+    const created: Array<typeof node> = [];
+    vi.stubGlobal(
+      'AudioContext',
+      class extends Context {
+        createBufferSource() {
+          const source = {
+            onended: null,
+            connect: vi.fn(),
+            disconnect: vi.fn(),
+            start: vi.fn(),
+            stop: vi.fn(),
+          };
+          created.push(source);
+          return source;
+        }
+      },
+    );
+    decode.mockResolvedValueOnce(audioBuffer(3200));
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const slider =
+      container.querySelector<HTMLInputElement>('input[type=range]')!;
+    expect(slider.max).toBe('0.1');
+    async function seek(seconds: number) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value',
+        )?.set?.call(slider, String(seconds));
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    await seek(0.05);
+    expect(created).toHaveLength(0);
+    audioTime = 10;
+    await click('Přehrát nahrávku');
+    expect(created[0].start).toHaveBeenCalledExactlyOnceWith(10, 0.05);
+    const stale = created[0].onended;
+    await seek(0);
+    expect(created[0].stop).toHaveBeenCalledOnce();
+    expect(created[0].disconnect).toHaveBeenCalledOnce();
+    expect(created[1].start).toHaveBeenCalledExactlyOnceWith(10, 0);
+    expect(created[0].disconnect.mock.invocationCallOrder[0]).toBeLessThan(
+      created[1].start.mock.invocationCallOrder[0],
+    );
+    await act(async () => stale?.());
+    expect(status()).toBe('Probíhá přehrávání.');
+    audioTime = 10.02;
+    await click('Pozastavit');
+    expect(slider.valueAsNumber).toBeCloseTo(0.02);
+    expect(created[1].stop).toHaveBeenCalledOnce();
+    await seek(0.06);
+    expect(created).toHaveLength(2);
+    await click('Pokračovat');
+    expect(created[2].start).toHaveBeenCalledExactlyOnceWith(10.02, 0.06);
+    await seek(0.1);
+    expect(created).toHaveLength(3);
+    expect(created[2].disconnect).toHaveBeenCalledOnce();
+    expect(status()).toBe('Nahrávka je připravena.');
+    expect(slider.valueAsNumber).toBeCloseTo(0.1);
+    await click('Přehrát nahrávku');
+    expect(created[3].start).toHaveBeenCalledExactlyOnceWith(10.02, 0);
+  });
+
+  it('udrží ovládání před grafy a rezervuje jejich výšku i po změně stavu', async () => {
+    const section = container.querySelector('section')!;
+    const controls = container.querySelector('.recorder-controls')!;
+    const bounds = vi.spyOn(section, 'getBoundingClientRect');
+    const start = button('Spustit nahrávání');
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    bounds.mockReturnValue({ height: 900 } as DOMRect);
+    resizeCallbacks.get(section)!();
+    expect(section.style.minBlockSize).toBe('900px');
+    await click('Přehrát nahrávku');
+    const pause = button('Pozastavit');
+    await click('Pozastavit');
+    expect(button('Pokračovat')).toBe(pause);
+    expect(button('Nahrát znovu')).toBe(start);
+    expect(
+      controls.compareDocumentPosition(container.querySelector('.waveform')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(section).toBe(container.querySelector('section'));
+    await click('Smazat nahrávku');
+    bounds.mockReturnValue({ height: 300 } as DOMRect);
+    resizeCallbacks.get(section)!();
+    expect(section.style.minBlockSize).toBe('900px');
+  });
+
+  it('zobrazí po klepnutí přibližnou frekvenci kurzoru i skutečný FFT bin', async () => {
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const canvas =
+      container.querySelector<HTMLCanvasElement>('.spectrum canvas')!;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 10,
+      width: 400,
+    } as DOMRect);
+    const pointer = new MouseEvent('pointerdown', {
+      clientX: 210,
+      bubbles: true,
+    });
+    Object.defineProperty(pointer, 'pointerType', { value: 'touch' });
+    canvas.dispatchEvent(pointer);
+    const tooltip =
+      container.querySelector<HTMLOutputElement>('.spectrum-tooltip')!;
+    const guide = container.querySelector<HTMLElement>('.spectrum-guide')!;
+    expect(guide.hidden).toBe(false);
+    const touchLeave = new MouseEvent('pointerleave');
+    Object.defineProperty(touchLeave, 'pointerType', { value: 'touch' });
+    canvas.dispatchEvent(touchLeave);
+    expect(guide.hidden).toBe(false);
+    expect(tooltip.hidden).toBe(false);
+    expect(tooltip.textContent).toMatch(
+      /Kurzor ≈ .* Hz · FFT bin \d+ \(≈ .* Hz\) · .*dBFS/,
+    );
+  });
+
+  it('odliší oblast před prvním basovým binem a spojí skutečné hodnoty bez překmitu', async () => {
+    const rate = 48000;
+    const binWidth = rate / 4096;
+    const buffer = audioBuffer(16000, rate);
+    const signal = Float32Array.from(
+      { length: 16000 },
+      (_, frame) => 0.5 * Math.sin((2 * Math.PI * 4 * binWidth * frame) / rate),
+    );
+    for (let channel = 0; channel < 2; channel++)
+      buffer.getChannelData(channel).set(signal);
+    decode.mockResolvedValueOnce(buffer);
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const chart =
+      container.querySelector<HTMLCanvasElement>('.spectrum canvas')!;
+    Object.defineProperties(chart, {
+      clientWidth: { value: 640 },
+      clientHeight: { value: 100 },
+    });
+    vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue({
+      left: 10,
+      top: 20,
+      width: 640,
+      height: 100,
+    } as DOMRect);
+    drawing.fillRect.mockClear();
+    drawing.bezierCurveTo.mockClear();
+    resizeCallbacks.get(chart)!();
+    const x = (bin: number) =>
+      (640 * Math.log((bin * binWidth) / 20)) / Math.log(1000);
+    expect(drawing.fillRect).toHaveBeenCalledExactlyOnceWith(
+      0,
+      0,
+      expect.any(Number),
+      100,
+    );
+    expect(drawing.fillRect.mock.calls[0][2]).toBeCloseTo(x(2));
+    const curves = drawing.bezierCurveTo.mock.calls;
+    expect(curves.length).toBeGreaterThan(2);
+    for (let index = 0; index < curves.length; index++) {
+      const [x1, y1, x2, y2, endX, endY] = curves[index];
+      expect(x1).toBeGreaterThan(x(index + 2));
+      expect(x2).toBeGreaterThan(x1);
+      expect(endX).toBeCloseTo(x(index + 3));
+      expect(x2).toBeLessThan(endX);
+      expect(y2).toBe(endY);
+      if (index > 0) expect(y1).toBe(curves[index - 1][5]);
+    }
+
+    const tooltip =
+      container.querySelector<HTMLOutputElement>('.spectrum-tooltip')!;
+    Object.defineProperty(tooltip, 'offsetHeight', { value: 30 });
+    chart.dispatchEvent(
+      new MouseEvent('pointermove', { clientX: 10 + x(4), clientY: 23 }),
+    );
+    expect(chart.parentElement?.contains(tooltip)).toBe(true);
+    expect(tooltip.textContent).toContain('FFT bin 4 (≈ 50 Hz) · -6 dBFS');
+    expect(parseFloat(tooltip.style.left)).toBeGreaterThan(x(4));
+    expect(tooltip.style.top).toBe('4px');
+    chart.dispatchEvent(
+      new MouseEvent('pointermove', { clientX: 649, clientY: 119 }),
+    );
+    expect(
+      parseFloat(tooltip.style.left) + parseFloat(tooltip.style.inlineSize),
+    ).toBeLessThan(639);
+    expect(tooltip.style.top).toBe('66px');
+  });
+
+  it('ukotví sondu na dostupný bin a zobrazí ticho u spodního okraje i po změně velikosti', async () => {
+    const silent = audioBuffer(16000, 32000);
+    silent.getChannelData(0).fill(0);
+    silent.getChannelData(1).fill(0);
+    decode.mockResolvedValueOnce(silent);
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const chart =
+      container.querySelector<HTMLCanvasElement>('.spectrum canvas')!;
+    const guide = container.querySelector<HTMLElement>('.spectrum-guide')!;
+    const tooltip =
+      container.querySelector<HTMLOutputElement>('.spectrum-tooltip')!;
+    expect(guide.hidden).toBe(true);
+
+    let width = 400;
+    let height = 100;
+    Object.defineProperties(chart, {
+      clientWidth: { get: () => width },
+      clientHeight: { get: () => height },
+    });
+    vi.spyOn(chart, 'getBoundingClientRect').mockImplementation(
+      () => ({ left: 10, width }) as DOMRect,
+    );
+    resizeCallbacks.get(chart)!();
+
+    chart.dispatchEvent(new MouseEvent('pointermove', { clientX: 0 }));
+    expect(tooltip.textContent).toContain('FFT bin 3');
+    expect(tooltip.textContent).toContain('−∞ dBFS');
+    expect(parseFloat(guide.style.top)).toBeCloseTo(99.5);
+    expect(parseFloat(guide.style.left)).toBeGreaterThan(0);
+
+    chart.dispatchEvent(new MouseEvent('pointermove', { clientX: 1000 }));
+    expect(tooltip.textContent).toContain('FFT bin 2048');
+    expect(parseFloat(guide.style.left)).toBeCloseTo(100);
+    width = 200;
+    height = 50;
+    resizeCallbacks.get(chart)!();
+    expect(parseFloat(guide.style.top)).toBeCloseTo(99);
+    expect(parseFloat(guide.style.left)).toBeCloseTo(100);
+    chart.dispatchEvent(new MouseEvent('pointerleave'));
+    expect(guide.hidden).toBe(true);
+    expect(tooltip.hidden).toBe(true);
+  });
+
+  it('označí hodnoty nad 0 dBFS a zpřístupní sondu klávesnicí i čtečce', async () => {
+    const buffer = audioBuffer(2, 32000);
+    buffer.getChannelData(0).fill(1);
+    buffer.getChannelData(1).fill(1);
+    decode.mockResolvedValueOnce(buffer);
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const chart = container.querySelector<HTMLCanvasElement>(
+      'canvas[role=slider]',
+    )!;
+    const tooltip =
+      container.querySelector<HTMLOutputElement>('.spectrum-tooltip')!;
+    expect(chart.tabIndex).toBe(0);
+    expect(chart.getAttribute('aria-label')).toBe('Frekvenční sonda');
+    expect(
+      container.querySelector('.spectrum figcaption')?.textContent,
+    ).toMatch(/amplituda a poloha špičky pouze odhady/);
+    Object.defineProperties(chart, {
+      clientWidth: { value: 640 },
+      clientHeight: { value: 100 },
+    });
+    drawing.fillRect.mockClear();
+    resizeCallbacks.get(chart)!();
+    expect(
+      drawing.fillRect.mock.calls.some(
+        ([, y, width, height]) => y === 0 && width === 1 && height === 4,
+      ),
+    ).toBe(true);
+
+    chart.focus();
+    expect(document.activeElement).toBe(chart);
+    expect(chart.getAttribute('aria-valuenow')).toBe('3');
+    expect(chart.getAttribute('aria-valuetext')).toMatch(
+      /FFT bin 3.*6 dBFS okamžitě.*nad rozsahem grafu/,
+    );
+    expect(tooltip.hidden).toBe(false);
+    expect(tooltip.textContent).toBe(chart.getAttribute('aria-valuetext'));
+    function key(name: string) {
+      const event = new KeyboardEvent('keydown', {
+        key: name,
+        cancelable: true,
+      });
+      chart.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+    key('ArrowRight');
+    expect(chart.getAttribute('aria-valuenow')).toBe('4');
+    expect(chart.getAttribute('aria-valuetext')).toContain('≈ 31 Hz');
+    key('ArrowDown');
+    key('ArrowLeft');
+    expect(chart.getAttribute('aria-valuenow')).toBe('3');
+    key('End');
+    expect(chart.getAttribute('aria-valuenow')).toBe('2048');
+    key('Home');
+    expect(chart.getAttribute('aria-valuenow')).toBe('3');
+    chart.blur();
+    expect(tooltip.hidden).toBe(true);
+  });
 
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {
     let permit!: (stream: unknown) => void;

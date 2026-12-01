@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { MAX_RECORDING_SECONDS } from '../../dsp/pcm';
+import Spectrum from '../analyzer/Spectrum';
 import Waveform from './Waveform';
 import { useRecorder } from './useRecorder';
 
@@ -10,14 +12,41 @@ const statusText = {
   processing: 'Zpracovává se záznam.',
   ready: 'Nahrávka je připravena.',
   playing: 'Probíhá přehrávání.',
+  paused: 'Přehrávání je pozastavené.',
   error: 'Došlo k chybě.',
 };
 const number = new Intl.NumberFormat('cs-CZ');
 const seconds = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 3 });
 
 export default function Recorder() {
-  const { state, record, stopRecording, play, stopPlayback, reset } =
-    useRecorder();
+  const {
+    state,
+    record,
+    stopRecording,
+    play,
+    pause,
+    stopPlayback,
+    seek,
+    offset,
+    position,
+    reset,
+  } = useRecorder();
+  const section = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const element = section.current;
+    if (!element) return;
+    let reserved = 0;
+    const observer = new ResizeObserver(() => {
+      // Retain the section's footprint when a state temporarily removes graphs.
+      const height = Math.ceil(element.getBoundingClientRect().height);
+      if (height <= reserved) return;
+      reserved = height;
+      element.style.minBlockSize = `${reserved}px`;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const pcm = 'pcm' in state ? state.pcm : undefined;
   const busy = [
     'requesting-permission',
@@ -29,6 +58,7 @@ export default function Recorder() {
 
   return (
     <section
+      ref={section}
       className="recorder"
       id="recorder"
       aria-labelledby="recorder-title"
@@ -44,22 +74,6 @@ export default function Recorder() {
           {state.message}
         </p>
       )}
-      {state.status === 'recording' && (
-        <label className="recording-time">
-          Zbývající čas{' '}
-          <span>{seconds.format(Math.ceil(state.remaining * 10) / 10)} s</span>
-          <progress value={state.remaining} max={MAX_RECORDING_SECONDS} />
-        </label>
-      )}
-      {state.status === 'recording' &&
-        (state.analyser || state.preview ? (
-          <Waveform live analyser={state.analyser} preview={state.preview} />
-        ) : (
-          <p>
-            Živý náhled není dostupný. Po dokončení se zobrazí průběh nahrávky.
-          </p>
-        ))}
-      {pcm && <Waveform pcm={pcm} />}
       <div className="recorder-controls">
         <button type="button" onClick={record} disabled={busy}>
           {pcm ? 'Nahrát znovu' : 'Spustit nahrávání'}
@@ -78,13 +92,19 @@ export default function Recorder() {
         )}
         {pcm && (
           <>
-            {state.status === 'playing' ? (
+            <button
+              type="button"
+              onClick={state.status === 'playing' ? pause : play}
+            >
+              {state.status === 'playing'
+                ? 'Pozastavit'
+                : state.status === 'paused'
+                  ? 'Pokračovat'
+                  : 'Přehrát nahrávku'}
+            </button>
+            {(state.status === 'playing' || state.status === 'paused') && (
               <button type="button" onClick={stopPlayback}>
                 Zastavit přehrávání
-              </button>
-            ) : (
-              <button type="button" onClick={play}>
-                Přehrát nahrávku
               </button>
             )}
             <button type="button" onClick={reset}>
@@ -93,6 +113,32 @@ export default function Recorder() {
           </>
         )}
       </div>
+      {state.status === 'recording' && (
+        <label className="recording-time">
+          Zbývající čas{' '}
+          <span>{seconds.format(Math.ceil(state.remaining * 10) / 10)} s</span>
+          <progress value={state.remaining} max={MAX_RECORDING_SECONDS} />
+        </label>
+      )}
+      {state.status === 'recording' &&
+        (state.analyser || state.preview ? (
+          <Waveform live analyser={state.analyser} preview={state.preview} />
+        ) : (
+          <p>
+            Živý náhled není dostupný. Po dokončení se zobrazí průběh nahrávky.
+          </p>
+        ))}
+      {pcm && (
+        <>
+          <Waveform
+            pcm={pcm}
+            offset={offset}
+            position={position}
+            onSeek={seek}
+          />
+          <Spectrum pcm={pcm} offset={offset} position={position} />
+        </>
+      )}
       {pcm && (
         <dl className="signal-details">
           <div>
