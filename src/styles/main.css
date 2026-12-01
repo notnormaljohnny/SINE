@@ -48,42 +48,21 @@ h1 {
   margin-top: 0.75rem;
 }
 
-.description,
-.module > p:last-child {
+.description {
   color: #bacbd0;
 }
 
-.version,
-.status {
+.version {
   color: #8ceadc;
   font-size: 0.875rem;
   font-weight: 650;
 }
 
-.overview {
-  margin-top: clamp(2rem, 5vw, 3.5rem);
+.intro-nav {
+  margin-top: 1rem;
 }
 
-.modules {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 1rem;
-  padding: 0;
-  list-style: none;
-}
-
-.module {
-  padding: 1.25rem;
-  border: 1px solid #345360;
-  border-radius: 0.875rem;
-  background: #101f2a;
-}
-
-.module h3 {
-  margin-block: 0.4rem 0.2rem;
-}
-
-.module a {
+.intro-nav a {
   color: #8ceadc;
   text-underline-offset: 0.18em;
 }
@@ -154,4 +133,21 @@ h1 {
 
 .recorder-error {
   color: #ffc0b7;
+}
+
+.waveform {
+  margin: 1rem 0;
+}
+
+.waveform canvas {
+  display: block;
+  width: 100%;
+  height: clamp(7rem, 24vw, 11rem);
+  border-radius: 0.5rem;
+  background: #0c151c;
+}
+
+.waveform figcaption {
+  margin-bottom: 0.4rem;
+  color: #bacbd0;
 }

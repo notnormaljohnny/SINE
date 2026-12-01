@@ -28,22 +28,25 @@ export function microphonePcm(buffer: AudioBuffer): PcmSignal {
     );
   }
 
-  const channels = Array.from({ length: channelCount }, (_, index) => {
-    const samples = buffer.getChannelData(index).slice(0, frameCount);
+  const mono = new Float32Array(frameCount);
+  for (let index = 0; index < channelCount; index++) {
+    const samples = buffer.getChannelData(index).subarray(0, frameCount);
     if (samples.length !== frameCount || !samples.every(Number.isFinite)) {
       throw new Error(
         'Záznam obsahuje neplatné vzorky. Zkuste nahrávat znovu.',
       );
     }
-    return samples;
-  });
+    for (let frame = 0; frame < frameCount; frame++) {
+      mono[frame] += samples[frame] / channelCount;
+    }
+  }
 
   return {
     sampleRate,
-    channelCount,
+    channelCount: 1,
     frameCount,
     duration: frameCount / sampleRate,
-    channels,
+    channels: [mono],
     source: 'microphone',
   };
 }

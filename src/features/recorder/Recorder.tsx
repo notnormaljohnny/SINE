@@ -1,4 +1,5 @@
 import { MAX_RECORDING_SECONDS } from '../../dsp/pcm';
+import Waveform from './Waveform';
 import { useRecorder } from './useRecorder';
 
 const statusText = {
@@ -48,6 +49,13 @@ export default function Recorder() {
           <progress value={state.remaining} max={MAX_RECORDING_SECONDS} />
         </label>
       )}
+      {state.status === 'recording' &&
+        (state.analyser ? (
+          <Waveform analyser={state.analyser} />
+        ) : (
+          <p>Živý náhled v tomto prohlížeči není dostupný.</p>
+        ))}
+      {pcm && <Waveform samples={pcm.channels[0]} />}
       <div className="recorder-controls">
         <button type="button" onClick={record} disabled={busy}>
           {pcm ? 'Nahrát znovu' : 'Spustit nahrávání'}

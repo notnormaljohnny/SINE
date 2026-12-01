@@ -1,5 +1,4 @@
 import { version } from '../package.json';
-import ModuleOverview from './components/ModuleOverview';
 import Recorder from './features/recorder/Recorder';
 
 export default function App() {
@@ -10,12 +9,12 @@ export default function App() {
         <h1>SINE</h1>
         <p className="subtitle">Interaktivní laboratoř zvuku</p>
         <p className="description">
-          Poznej, jak zvuk vzniká, šíří se a mění. SINE propojí výklad akustiky
-          s experimenty, při kterých si zvuk poslechneš a prozkoumáš jeho průběh
-          i spektrum.
+          Nahraj zvuk z mikrofonu, sleduj jeho průběh a poslechni si výsledek.
         </p>
+        <nav className="intro-nav" aria-label="Navigace">
+          <a href="#recorder">Nahrávání mikrofonem</a>
+        </nav>
       </header>
-      <ModuleOverview />
       <Recorder />
     </main>
   );

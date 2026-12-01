@@ -27,7 +27,7 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.2.0 přidává nahrávání z mikrofonu, přehrávání a údaje o dekódovaném signálu. Nahrávka má nejvýše pět sekund a zůstává v paměti prohlížeče. Import, Fourierova analýza, syntéza, výukový obsah a pomocník jsou plánované.
+Verze 0.2.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a zůstává v paměti prohlížeče.
 
 ## Ruční ověření nahrávání
 
@@ -37,6 +37,12 @@ Verze 0.2.0 přidává nahrávání z mikrofonu, přehrávání a údaje o dekó
 4. Přehraj záznam, zastav ho a ověř, že nové přehrání začne od začátku. Nech přehrávání i přirozeně doběhnout. Smaž záznam a ověř, že zmizely údaje i ovládání přehrávání.
 5. Zruš čekající žádost a teprve poté ji v prohlížeči potvrď. Mikrofon se musí uvolnit. Ověř také odchod ze stránky během záznamu a odpojení externího mikrofonu.
 6. Kroky zopakuj v Chrome, Edge, Firefoxu a Safari a na Androidu a iOS podle dostupnosti. Pro test na telefonu použij důvěryhodné HTTPS. Zkontroluj také ovládání klávesnicí, čtečku obrazovky a úzký displej.
+
+### Regresní kontrola na macOS
+
+- V prohlížeči na localhostu pořiď alespoň tři automaticky ukončené nahrávky. Střídej ticho, řeč a tlesknutí. Průběh má reagovat na zvuk a po ukončení zobrazit celou nahrávku. Zapiš prohlížeč, verzi a skutečnou délku. Délka má být blízko pěti sekundám a případný opakovaný rozdíl kolem půl sekundy zaznamenej.
+- Při nastaveném stereo výstupu a vycentrovaném vyvážení macOS si poslechni konec záznamu přes reproduktory i sluchátka podle dostupnosti. Zvuk má zůstat uprostřed. Rozhraní má uvést jeden PCM kanál.
+- Opakuj s ručním zastavením a ověř, že po dokončení končí indikátor mikrofonu. Jakmile nahrávku smažeš, má zmizet i její graf.
 
 ## Struktura
 

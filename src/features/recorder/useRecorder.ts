@@ -4,12 +4,13 @@ import {
   decodeMicrophone,
   openMicrophone,
 } from '../../audio/microphone';
+import { createLiveWaveform } from '../../audio/liveWaveform';
 import { playPcm } from '../../audio/playback';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
 
 type RecorderState =
   | { status: 'idle' | 'requesting-permission' | 'processing' }
-  | { status: 'recording'; remaining: number }
+  | { status: 'recording'; remaining: number; analyser?: AnalyserNode }
   | { status: 'ready' | 'playing'; pcm: PcmSignal }
   | { status: 'error'; message: string; pcm?: PcmSignal };
 
@@ -41,32 +42,36 @@ export function useRecorder() {
       clearInterval(clock);
     }
 
-    signal.addEventListener('abort', clearTimers, { once: true });
+    const live = createLiveWaveform();
+    function cleanup() {
+      clearTimers();
+      live?.close();
+    }
+
+    signal.addEventListener('abort', cleanup, { once: true });
 
     try {
       const stream = await openMicrophone(signal);
-      const capture = captureMicrophone(stream, signal);
-      if (signal.aborted) {
-        await capture.result;
-        return;
-      }
-      const started = performance.now();
-      const duration = MAX_RECORDING_SECONDS * 1000;
+      const capture = captureMicrophone(stream, signal, () => {
+        const started = performance.now();
+        const duration = MAX_RECORDING_SECONDS * 1000;
+        const analyser = live?.connect(stream);
+        const update = (remaining: number) =>
+          setState({ status: 'recording', remaining, analyser });
 
-      stopCapture.current = () => {
-        stopCapture.current = null;
-        clearTimers();
-        setState({ status: 'processing' });
-        capture.stop();
-      };
+        stopCapture.current = () => {
+          stopCapture.current = null;
+          cleanup();
+          setState({ status: 'processing' });
+          capture.stop();
+        };
 
-      setState({ status: 'recording', remaining: MAX_RECORDING_SECONDS });
-      clock = setInterval(() => {
-        const remaining =
-          Math.max(0, duration - (performance.now() - started)) / 1000;
-        setState({ status: 'recording', remaining });
-      }, 100);
-      limit = setTimeout(() => stopCapture.current?.(), duration);
+        update(MAX_RECORDING_SECONDS);
+        clock = setInterval(() => {
+          update(Math.max(0, duration - (performance.now() - started)) / 1000);
+        }, 100);
+        limit = setTimeout(() => stopCapture.current?.(), duration);
+      });
       const blob = await capture.result;
       const pcm = await decodeMicrophone(blob, signal);
       if (!signal.aborted) setState({ status: 'ready', pcm });
@@ -81,8 +86,8 @@ export function useRecorder() {
         });
       }
     } finally {
-      clearTimers();
-      signal.removeEventListener('abort', clearTimers);
+      cleanup();
+      signal.removeEventListener('abort', cleanup);
       if (operation.current === controller) {
         operation.current = null;
         stopCapture.current = null;

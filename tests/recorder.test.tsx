@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Blob as NodeBlob } from 'node:buffer';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,20 +31,30 @@ class RecorderApi extends EventTarget {
   mimeType: string;
   static current: RecorderApi;
   static empty = false;
-  start = vi.fn();
+  static delayStart = false;
+  start = vi.fn(() => {
+    if (!RecorderApi.delayStart)
+      queueMicrotask(() => this.dispatchEvent(new Event('start')));
+    if (!RecorderApi.empty) queueMicrotask(() => this.emitData([1, 2]));
+  });
   stop = vi.fn(() => {
     queueMicrotask(() => {
-      const event = new Event('dataavailable');
-      Object.defineProperty(event, 'data', {
-        value: new Blob(RecorderApi.empty ? [] : ['audio'], {
-          type: this.mimeType,
-        }),
-      });
-      this.dispatchEvent(event);
+      expect(this.stream.getTracks()[0].readyState).toBe('live');
+      this.emitData(RecorderApi.empty ? [] : [3, 4]);
       this.dispatchEvent(new Event('stop'));
     });
   });
-  constructor(_stream: MediaStream, options?: MediaRecorderOptions) {
+  emitData(bytes: number[]) {
+    const event = new Event('dataavailable');
+    Object.defineProperty(event, 'data', {
+      value: new Blob([Uint8Array.from(bytes)], { type: this.mimeType }),
+    });
+    this.dispatchEvent(event);
+  }
+  constructor(
+    private stream: MediaStream,
+    options?: MediaRecorderOptions,
+  ) {
     super();
     this.mimeType = options?.mimeType ?? '';
     RecorderApi.current = this;
@@ -62,6 +73,24 @@ const node = {
   stop: vi.fn(),
 };
 
+const analyser = {
+  fftSize: 1024,
+  getFloatTimeDomainData: vi.fn((samples: Float32Array) => {
+    samples[0] = 0.75;
+  }),
+  disconnect: vi.fn(),
+};
+const liveSource = { connect: vi.fn(), disconnect: vi.fn() };
+const drawing = {
+  clearRect: vi.fn(),
+  beginPath: vi.fn(),
+  moveTo: vi.fn(),
+  lineTo: vi.fn(),
+  stroke: vi.fn(),
+};
+const raf = vi.fn(() => 123);
+const cancelFrame = vi.fn();
+
 class Context {
   state = 'running';
   destination = {};
@@ -69,8 +98,14 @@ class Context {
   close = close;
   decodeAudioData = decode;
   createBuffer(channelCount: number, frameCount: number, sampleRate: number) {
-    expect(channelCount).toBe(2);
+    expect(channelCount).toBe(1);
     return makeBuffer(frameCount, sampleRate);
+  }
+  createMediaStreamSource() {
+    return liveSource;
+  }
+  createAnalyser() {
+    return analyser;
   }
   createBufferSource() {
     return node;
@@ -105,14 +140,20 @@ describe('modul nahrávání v DOM', () => {
     vi.stubGlobal('isSecureContext', true);
     vi.stubGlobal('MediaRecorder', RecorderApi);
     vi.stubGlobal('AudioContext', Context);
+    vi.stubGlobal('Blob', NodeBlob);
+    vi.stubGlobal('requestAnimationFrame', raf);
+    vi.stubGlobal('cancelAnimationFrame', cancelFrame);
     vi.stubGlobal(
-      'Blob',
-      class extends Blob {
-        async arrayBuffer() {
-          return Uint8Array.of(1).buffer;
-        }
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
       },
     );
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      drawing as unknown as CanvasRenderingContext2D,
+    );
+    RecorderApi.delayStart = false;
     RecorderApi.empty = false;
     track = new Track();
     getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [track] });
@@ -137,6 +178,7 @@ describe('modul nahrávání v DOM', () => {
     container.remove();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {
@@ -158,6 +200,7 @@ describe('modul nahrávání v DOM', () => {
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(getUserMedia).toHaveBeenCalledWith({
       audio: {
+        channelCount: { ideal: 1 },
         echoCancellation: { ideal: false },
         noiseSuppression: { ideal: false },
         autoGainControl: { ideal: false },
@@ -177,14 +220,17 @@ describe('modul nahrávání v DOM', () => {
     expect(status()).toBe('Nahrávka je připravena.');
     expect(container.textContent).toMatch(/32\s000 Hz/);
     expect(container.textContent).toMatch(/16\s001/);
-    expect(container.textContent).toContain('Počet kanálů2');
+    expect(container.textContent).toContain('Počet kanálů1');
     await click('Přehrát nahrávku');
     expect(status()).toBe('Probíhá přehrávání.');
     expect(node.start).toHaveBeenCalledTimes(1);
     expect(makeBuffer).toHaveBeenCalledWith(16001, 32000);
+    expect(new Uint8Array(decode.mock.calls[0][0])).toEqual(
+      Uint8Array.of(1, 2, 3, 4),
+    );
     const playbackBuffer = (node as typeof node & { buffer: AudioBuffer })
       .buffer;
-    expect(playbackBuffer.getChannelData(1)[16000]).toBe(-0.5);
+    expect(playbackBuffer.getChannelData(0)[16000]).toBe(-0.125);
     await click('Zastavit přehrávání');
     expect(node.stop).toHaveBeenCalledTimes(1);
     expect(status()).toBe('Nahrávka je připravena.');
@@ -195,6 +241,38 @@ describe('modul nahrávání v DOM', () => {
     expect(container.querySelector('dl')).toBeNull();
     await click('Spustit nahrávání');
     expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it('čeká na start enkodéru a přepne živý graf na výsledná PCM data', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    RecorderApi.delayStart = true;
+    decode.mockResolvedValue(audioBuffer(159000));
+    await click('Spustit nahrávání');
+    await act(async () => vi.advanceTimersByTimeAsync(600));
+    expect(RecorderApi.current.stop).not.toHaveBeenCalled();
+    await act(async () =>
+      RecorderApi.current.dispatchEvent(new Event('start')),
+    );
+    expect(container.querySelector('figcaption')?.textContent).toMatch(
+      /krátké časové okno/,
+    );
+    expect(liveSource.connect).toHaveBeenCalledExactlyOnceWith(analyser);
+    expect(analyser.getFloatTimeDomainData).toHaveBeenCalled();
+    expect(drawing.lineTo).toHaveBeenCalled();
+    expect(raf).toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(4999));
+    expect(RecorderApi.current.stop).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(cancelFrame).toHaveBeenCalledWith(123);
+    expect(liveSource.disconnect).toHaveBeenCalledTimes(1);
+    expect(analyser.disconnect).toHaveBeenCalledTimes(1);
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('figcaption')?.textContent).toMatch(
+      /celé nahrávky/,
+    );
+    expect(container.textContent).toContain('Délka4,969 s');
   });
 
   it('zastaví po 5000 ms a vynutí horní mez na dekódovaných vzorcích', async () => {
@@ -249,7 +327,7 @@ describe('modul nahrávání v DOM', () => {
       expect(status()).toBe('Došlo k chybě.');
       expect(container.querySelector('dl')).toBeNull();
       expect(track.stop).toHaveBeenCalledTimes(1);
-      if (failure !== 'blob') expect(close).toHaveBeenCalledTimes(1);
+      expect(close).toHaveBeenCalledTimes(failure === 'blob' ? 1 : 2);
     },
   );
 
@@ -312,22 +390,19 @@ describe('modul nahrávání v DOM', () => {
   });
 });
 
-it('kopíruje samostatné kanály, zachovává vzorkovací frekvenci a omezuje délku', () => {
+it('průměruje kanály do mono, zachovává vzorkovací frekvenci a omezuje délku', () => {
   const buffer = audioBuffer(65, 12.5);
   const pcm = microphonePcm(buffer);
   expect(pcm).toMatchObject({
     sampleRate: 12.5,
-    channelCount: 2,
+    channelCount: 1,
     frameCount: 62,
     duration: 4.96,
     source: 'microphone',
   });
-  expect(pcm.channels).toEqual([
-    new Float32Array(62).fill(0.25),
-    new Float32Array(62).fill(-0.5),
-  ]);
+  expect(pcm.channels).toEqual([new Float32Array(62).fill(-0.125)]);
   buffer.getChannelData(0)[0] = 0;
-  expect(pcm.channels[0][0]).toBe(0.25);
+  expect(pcm.channels[0][0]).toBe(-0.125);
   buffer.getChannelData(0)[0] = Number.NaN;
   expect(() => microphonePcm(buffer)).toThrow(/neplatné vzorky/);
 });

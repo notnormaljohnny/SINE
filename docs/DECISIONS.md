@@ -14,3 +14,9 @@
 2. **Samostatné kanály a limit podle vzorků.** Časovač ukončuje sběr a dekódovaný buffer stanoví frekvenci i skutečný počet vzorků. Uložený PCM signál má nejvýše pět sekund.
 3. **Prostředky vázané na operaci.** Zrušení invaliduje nedokončené operace a uvolňuje získaný mikrofon nebo přehrávač. Výsledek žije v paměti modulu.
 4. **Integrační testy v jsdom.** Vitest vykresluje skutečný React modul a testuje kliknutí i změny stavu s náhradami pro audio API. Fyzický mikrofon a kodeky vyžadují ruční ověření.
+
+## SINE-002-FIX-001
+
+1. **Časování podle událostí rekordéru.** Odpočet začíná událostí `start`. Mikrofonní stopy se uvolní až po doručení finálního bloku a události `stop`, případně při chybě či zrušení. Délka vychází z dekódovaných vzorků, bez doplnění ticha.
+2. **Mono pro mikrofonní MVP.** Požadavek preferuje jeden kanál. Více dekódovaných kanálů se průměruje a přehrávač dostává monofonní buffer.
+3. **Živý a výsledný průběh.** Živý graf zobrazuje krátké okno analyzéru a výsledný graf kompletní PCM záznam. Živý audio graf nemá cestu k reproduktorům.

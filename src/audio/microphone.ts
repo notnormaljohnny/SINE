@@ -57,6 +57,7 @@ export async function openMicrophone(signal: AbortSignal) {
   try {
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
+        channelCount: { ideal: 1 },
         echoCancellation: { ideal: false },
         noiseSuppression: { ideal: false },
         autoGainControl: { ideal: false },
@@ -75,7 +76,11 @@ export async function openMicrophone(signal: AbortSignal) {
   return stream;
 }
 
-export function captureMicrophone(stream: MediaStream, signal: AbortSignal) {
+export function captureMicrophone(
+  stream: MediaStream,
+  signal: AbortSignal,
+  onStart: () => void,
+) {
   let recorder: MediaRecorder;
   try {
     const mimeType = mimeTypes.find((type) =>
@@ -118,6 +123,7 @@ export function captureMicrophone(stream: MediaStream, signal: AbortSignal) {
     signal.removeEventListener('abort', onAbort);
     recorder.removeEventListener('dataavailable', onData);
     recorder.removeEventListener('stop', onStop);
+    recorder.removeEventListener('start', onStart);
     recorder.removeEventListener('error', onError);
     releaseTracks();
     chunks.length = 0;
@@ -168,13 +174,14 @@ export function captureMicrophone(stream: MediaStream, signal: AbortSignal) {
     stopping = true;
     try {
       recorder.stop();
-      releaseTracks();
+      // Keep input alive until the recorder delivers its final data and stop event.
       stopTimeout = setTimeout(onError, 3000);
     } catch {
       onError();
     }
   }
 
+  recorder.addEventListener('start', onStart, { once: true });
   recorder.addEventListener('dataavailable', onData);
   recorder.addEventListener('stop', onStop);
   recorder.addEventListener('error', onError);
