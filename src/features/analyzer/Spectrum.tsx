@@ -3,18 +3,30 @@ import type { PlaybackPosition } from '../../audio/playback';
 import type { PcmSignal } from '../../dsp/pcm';
 import { createSpectrumAnalyzer, FFT_SIZE } from '../../dsp/spectrum';
 
-const MIN_HZ = 20;
-const MIN_DB = -90;
+import {
+  formatDbfs,
+  formatFrequency,
+  frequencyAt,
+  frequencyRatio,
+  MIN_DB,
+  MIN_HZ,
+  nearestBin,
+  toDbfs,
+} from './spectrumScale';
+
 const SMOOTHING_MS = 70;
-const frequencies = [100, 1000, 5000];
+const frequencies = [50, 100, 200, 500, 1000, 2000, 5000, 10000];
+const levelsDb = [0, -20, -40, -60, -80];
 const format = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 2 });
 
 export default function Spectrum({
   pcm,
   position,
+  offset,
 }: {
   pcm: PcmSignal;
   position?: PlaybackPosition;
+  offset: number;
 }) {
   const { channels, sampleRate } = pcm;
   const analyzer = useMemo(
@@ -23,16 +35,38 @@ export default function Spectrum({
   );
   const maxHz = Math.min(20_000, sampleRate / 2);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const tooltipRef = useRef<HTMLOutputElement>(null);
+  const axisRef = useRef<HTMLDivElement>(null);
+  const probe = useRef<number | null>(null);
+  const ticks = useMemo(
+    () => [
+      MIN_HZ,
+      ...frequencies.filter((frequency) => frequency < maxHz),
+      maxHz,
+    ],
+    [maxHz],
+  );
   const view = useMemo(() => {
     const initial = analyzer?.atFrame(0);
     if (!initial) return null;
-    return { levels: initial.amplitudes.slice() };
+    return { levels: initial.amplitudes.slice(), measured: initial.amplitudes };
   }, [analyzer]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
-    if (!canvas || !context || !analyzer || !view || maxHz <= MIN_HZ) return;
+    const tooltip = tooltipRef.current;
+    const axis = axisRef.current;
+    if (
+      !canvas ||
+      !context ||
+      !analyzer ||
+      !view ||
+      !tooltip ||
+      !axis ||
+      maxHz <= MIN_HZ
+    )
+      return;
 
     const { binWidth } = analyzer;
     const firstBin = Math.ceil(MIN_HZ / binWidth);
@@ -40,11 +74,16 @@ export default function Spectrum({
       view.levels.length - 1,
       Math.floor(maxHz / binWidth),
     );
-    const scale = Math.log(maxHz / MIN_HZ);
     const xRatios = Float64Array.from(
       { length: Math.max(0, lastBin - firstBin + 1) },
-      (_, index) => Math.log(((firstBin + index) * binWidth) / MIN_HZ) / scale,
+      (_, index) => frequencyRatio((firstBin + index) * binWidth, maxHz),
     );
+    const gridRatios = ticks.map((frequency) =>
+      frequencyRatio(frequency, maxHz),
+    );
+    const selected = analyzer.atFrame(offset * sampleRate);
+    if (selected) view.levels.set(selected.amplitudes);
+    else view.levels.fill(0);
     let frameId: number | undefined;
     let lastTimestamp: number | undefined;
 
@@ -62,10 +101,18 @@ export default function Spectrum({
       context.lineWidth = ratio;
       context.strokeStyle = '#345360';
       context.beginPath();
-      for (let line = 0; line < 4; line++) {
-        const y = Math.max(0.5, Math.min(height - 0.5, (height * line) / 3));
+      for (const level of levelsDb) {
+        const y = Math.max(
+          0.5,
+          Math.min(height - 0.5, (height * level) / MIN_DB),
+        );
         context.moveTo(0, y);
         context.lineTo(width, y);
+      }
+      for (const ratio of gridRatios) {
+        const x = Math.max(0.5, Math.min(width - 0.5, width * ratio));
+        context.moveTo(x, 0);
+        context.lineTo(x, height);
       }
       context.stroke();
 
@@ -73,7 +120,7 @@ export default function Spectrum({
       const y = (amplitude: number) =>
         Math.max(
           0.5,
-          Math.min(baseline, ((Math.log10(amplitude) * 20) / MIN_DB) * height),
+          Math.min(baseline, (toDbfs(amplitude) / MIN_DB) * height),
         );
       context.beginPath();
       let column = -1;
@@ -110,8 +157,66 @@ export default function Spectrum({
       context.fill();
     }
 
-    const render = () => draw(canvas, context, view.levels);
-    const observer = new ResizeObserver(render);
+    function updateTooltip() {
+      if (!tooltip) return;
+      const ratio = probe.current;
+      if (ratio === null || firstBin > lastBin) {
+        tooltip.hidden = true;
+        return;
+      }
+      const hz = frequencyAt(ratio, maxHz);
+      const bin = nearestBin(hz, binWidth, firstBin, lastBin);
+      tooltip.textContent = `Kurzor ${formatFrequency(hz, binWidth)} · FFT bin ${bin} (${formatFrequency(bin * binWidth, binWidth)}) · ${formatDbfs(view?.measured[bin] ?? 0)}`;
+      tooltip.style.setProperty('--probe-x', `${ratio * 100}%`);
+      tooltip.hidden = false;
+    }
+
+    function pointAt(event: PointerEvent) {
+      if (!canvas) return;
+      const bounds = canvas.getBoundingClientRect();
+      if (bounds.width <= 0) return;
+      probe.current = Math.max(
+        0,
+        Math.min(1, (event.clientX - bounds.left) / bounds.width),
+      );
+      updateTooltip();
+    }
+
+    function hover(event: PointerEvent) {
+      if (event.pointerType !== 'touch') pointAt(event);
+    }
+
+    function leave(event: PointerEvent) {
+      if (event.pointerType === 'touch') return;
+      probe.current = null;
+      updateTooltip();
+    }
+
+    const render = () => {
+      draw(canvas, context, view.levels);
+      updateTooltip();
+    };
+    function resize() {
+      if (axis) {
+        const labels = Array.from(axis.children) as HTMLElement[];
+        const first = labels[0]?.getBoundingClientRect();
+        const last = labels.at(-1)?.getBoundingClientRect();
+        let right = first?.right ?? 0;
+        for (const label of labels.slice(1, -1)) {
+          const bounds = label.getBoundingClientRect();
+          const fits =
+            bounds.left > right + 5 && bounds.right + 5 < (last?.left ?? 0);
+          label.style.visibility = fits ? 'visible' : 'hidden';
+          if (fits) right = bounds.right;
+        }
+      }
+      render();
+    }
+
+    canvas.addEventListener('pointermove', hover);
+    canvas.addEventListener('pointerdown', pointAt);
+    canvas.addEventListener('pointerleave', leave);
+    const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     function animate(timestamp: number) {
       const seconds = position?.();
@@ -131,15 +236,17 @@ export default function Spectrum({
       lastTimestamp = timestamp;
       frameId = requestAnimationFrame(animate);
     }
-    render();
+    resize();
     if (position) frameId = requestAnimationFrame(animate);
     return () => {
       if (frameId !== undefined) cancelAnimationFrame(frameId);
       observer.disconnect();
+      canvas.removeEventListener('pointermove', hover);
+      canvas.removeEventListener('pointerdown', pointAt);
+      canvas.removeEventListener('pointerleave', leave);
     };
-  }, [analyzer, view, maxHz, position, sampleRate]);
+  }, [analyzer, view, maxHz, offset, position, sampleRate, ticks]);
 
-  const ticks = frequencies.filter((frequency) => frequency < maxHz / 1.5);
   return (
     <section className="spectrum" aria-labelledby="spectrum-title">
       <h3 id="spectrum-title">Frekvenční spektrum</h3>
@@ -148,7 +255,7 @@ export default function Spectrum({
           <figcaption>
             {position
               ? 'Živý analyzér právě přehrávaného úseku.'
-              : 'Při přehrávání graf sleduje aktuální úsek. V klidu zůstává poslední zobrazené spektrum.'}{' '}
+              : 'Spektrum úseku u vybrané pozice. Při přehrávání graf sleduje aktuální úsek.'}{' '}
             Úsek má {format.format((analyzer.frameCount / sampleRate) * 1000)}{' '}
             ms. Rozestup bodů FFT je {format.format(analyzer.binWidth)} Hz.
             {analyzer.frameCount < FFT_SIZE &&
@@ -157,34 +264,39 @@ export default function Spectrum({
           <p>Amplituda v dBFS (0 dBFS = plná amplituda sinusového tónu)</p>
           <div className="spectrum-chart">
             <div className="spectrum-marks" aria-hidden="true">
-              <span>0</span>
-              <span>−30</span>
-              <span>−60</span>
-              <span>−90</span>
+              {levelsDb.map((level) => (
+                <span key={level}>{level}</span>
+              ))}
             </div>
             <div>
-              <canvas
-                ref={canvasRef}
-                role="img"
-                aria-label={`Logaritmické spektrum od 20 do ${format.format(maxHz)} Hz se stupnicí od −90 do 0 dBFS.`}
-              />
-              <div className="spectrum-axis" aria-hidden="true">
-                <span>20 Hz</span>
+              <div className="spectrum-plot">
+                <canvas
+                  ref={canvasRef}
+                  role="img"
+                  aria-label={`Logaritmické spektrum od 20 do ${format.format(maxHz)} Hz se stupnicí od −80 do 0 dBFS. Frekvenci zobrazíte najetím nebo klepnutím.`}
+                />
+                <output
+                  ref={tooltipRef}
+                  className="spectrum-tooltip"
+                  aria-live="off"
+                  hidden
+                />
+              </div>
+              <div ref={axisRef} className="spectrum-axis" aria-hidden="true">
                 {ticks.map((frequency) => (
                   <span
                     key={frequency}
-                    style={{
-                      left: `${(100 * Math.log(frequency / MIN_HZ)) / Math.log(maxHz / MIN_HZ)}%`,
-                    }}
+                    style={
+                      frequency === maxHz
+                        ? undefined
+                        : {
+                            left: `${100 * frequencyRatio(frequency, maxHz)}%`,
+                          }
+                    }
                   >
-                    {frequency >= 1000 ? `${frequency / 1000} k` : frequency}
+                    {formatFrequency(frequency)}
                   </span>
                 ))}
-                <span>
-                  {maxHz >= 1000
-                    ? `${format.format(maxHz / 1000)} kHz`
-                    : `${format.format(maxHz)} Hz`}
-                </span>
               </div>
             </div>
           </div>

@@ -92,6 +92,7 @@ const drawing = {
 };
 const raf = vi.fn<(callback: FrameRequestCallback) => number>(() => 123);
 const cancelFrame = vi.fn();
+const resizeCallbacks = new Map<Element, () => void>();
 
 let audioTime = 0;
 const outputTimestamp = vi.fn<() => AudioTimestamp | undefined>();
@@ -145,6 +146,7 @@ describe('modul nahrávání v DOM', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    resizeCallbacks.clear();
     audioTime = 0;
     outputTimestamp.mockReset();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -157,8 +159,15 @@ describe('modul nahrávání v DOM', () => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        observe() {}
-        disconnect() {}
+        private target?: Element;
+        constructor(private callback: () => void) {}
+        observe(target: Element) {
+          this.target = target;
+          resizeCallbacks.set(target, this.callback);
+        }
+        disconnect() {
+          if (this.target) resizeCallbacks.delete(this.target);
+        }
       },
     );
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
@@ -421,7 +430,7 @@ describe('modul nahrávání v DOM', () => {
       raf.mockClear();
       cancelFrame.mockClear();
       await click('Přehrát nahrávku');
-      expect(node.start).toHaveBeenCalledExactlyOnceWith(10);
+      expect(node.start).toHaveBeenCalledExactlyOnceWith(10, 0);
       expect(
         container.querySelector('.spectrum figcaption')?.textContent,
       ).toMatch(/Živý analyzér/);
@@ -461,6 +470,120 @@ describe('modul nahrávání v DOM', () => {
       expect(container.querySelectorAll('canvas')).toHaveLength(0);
     },
   );
+
+  it('přesune se na začátek, střed i konec a při pauze nespustí zvuk', async () => {
+    const created: Array<typeof node> = [];
+    vi.stubGlobal(
+      'AudioContext',
+      class extends Context {
+        createBufferSource() {
+          const source = {
+            onended: null,
+            connect: vi.fn(),
+            disconnect: vi.fn(),
+            start: vi.fn(),
+            stop: vi.fn(),
+          };
+          created.push(source);
+          return source;
+        }
+      },
+    );
+    decode.mockResolvedValueOnce(audioBuffer(3200));
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const slider =
+      container.querySelector<HTMLInputElement>('input[type=range]')!;
+    expect(slider.max).toBe('0.1');
+    async function seek(seconds: number) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value',
+        )?.set?.call(slider, String(seconds));
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    await seek(0.05);
+    expect(created).toHaveLength(0);
+    audioTime = 10;
+    await click('Přehrát nahrávku');
+    expect(created[0].start).toHaveBeenCalledExactlyOnceWith(10, 0.05);
+    const stale = created[0].onended;
+    await seek(0);
+    expect(created[0].stop).toHaveBeenCalledOnce();
+    expect(created[0].disconnect).toHaveBeenCalledOnce();
+    expect(created[1].start).toHaveBeenCalledExactlyOnceWith(10, 0);
+    expect(created[0].disconnect.mock.invocationCallOrder[0]).toBeLessThan(
+      created[1].start.mock.invocationCallOrder[0],
+    );
+    await act(async () => stale?.());
+    expect(status()).toBe('Probíhá přehrávání.');
+    audioTime = 10.02;
+    await click('Pozastavit');
+    expect(slider.valueAsNumber).toBeCloseTo(0.02);
+    expect(created[1].stop).toHaveBeenCalledOnce();
+    await seek(0.06);
+    expect(created).toHaveLength(2);
+    await click('Pokračovat');
+    expect(created[2].start).toHaveBeenCalledExactlyOnceWith(10.02, 0.06);
+    await seek(0.1);
+    expect(created).toHaveLength(3);
+    expect(created[2].disconnect).toHaveBeenCalledOnce();
+    expect(status()).toBe('Nahrávka je připravena.');
+    expect(slider.valueAsNumber).toBeCloseTo(0.1);
+    await click('Přehrát nahrávku');
+    expect(created[3].start).toHaveBeenCalledExactlyOnceWith(10.02, 0);
+  });
+
+  it('udrží ovládání před grafy a rezervuje jejich výšku i po změně stavu', async () => {
+    const section = container.querySelector('section')!;
+    const controls = container.querySelector('.recorder-controls')!;
+    const bounds = vi.spyOn(section, 'getBoundingClientRect');
+    const start = button('Spustit nahrávání');
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    bounds.mockReturnValue({ height: 900 } as DOMRect);
+    resizeCallbacks.get(section)!();
+    expect(section.style.minBlockSize).toBe('900px');
+    await click('Přehrát nahrávku');
+    const pause = button('Pozastavit');
+    await click('Pozastavit');
+    expect(button('Pokračovat')).toBe(pause);
+    expect(button('Nahrát znovu')).toBe(start);
+    expect(
+      controls.compareDocumentPosition(container.querySelector('.waveform')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(section).toBe(container.querySelector('section'));
+    await click('Smazat nahrávku');
+    bounds.mockReturnValue({ height: 300 } as DOMRect);
+    resizeCallbacks.get(section)!();
+    expect(section.style.minBlockSize).toBe('900px');
+  });
+
+  it('zobrazí po klepnutí přibližnou frekvenci kurzoru i skutečný FFT bin', async () => {
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const canvas =
+      container.querySelector<HTMLCanvasElement>('.spectrum canvas')!;
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 10,
+      width: 400,
+    } as DOMRect);
+    const pointer = new MouseEvent('pointerdown', {
+      clientX: 210,
+      bubbles: true,
+    });
+    Object.defineProperty(pointer, 'pointerType', { value: 'touch' });
+    canvas.dispatchEvent(pointer);
+    const tooltip =
+      container.querySelector<HTMLOutputElement>('.spectrum-tooltip')!;
+    expect(tooltip.hidden).toBe(false);
+    expect(tooltip.textContent).toMatch(
+      /Kurzor ≈ .* Hz · FFT bin \d+ \(≈ .* Hz\) · .*dBFS/,
+    );
+  });
 
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {
     let permit!: (stream: unknown) => void;

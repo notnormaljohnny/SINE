@@ -211,3 +211,58 @@ h1 {
 .spectrum-axis span:last-child {
   right: 0;
 }
+
+.recorder {
+  overflow-anchor: none;
+  box-sizing: border-box;
+}
+
+.waveform-plot {
+  position: relative;
+}
+
+.waveform-seek {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  cursor: ew-resize;
+}
+
+.waveform-seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 3px;
+  height: clamp(7rem, 24vw, 11rem);
+  border: 0;
+  background: #f5cd7a;
+}
+
+.waveform-seek::-moz-range-thumb {
+  width: 3px;
+  height: clamp(7rem, 24vw, 11rem);
+  border: 0;
+  border-radius: 0;
+  background: #f5cd7a;
+}
+
+.spectrum-plot {
+  position: relative;
+}
+
+.spectrum-tooltip {
+  position: absolute;
+  top: 0.35rem;
+  left: clamp(0px, var(--probe-x) - 7rem, 100% - min(15rem, 100%));
+  inline-size: min(15rem, 100%);
+  box-sizing: border-box;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid #52717b;
+  border-radius: 0.3rem;
+  background: #101f2a;
+  color: #eaf3f3;
+  font-size: 0.8rem;
+  pointer-events: none;
+}

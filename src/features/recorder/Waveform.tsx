@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { PlaybackPosition } from '../../audio/playback';
 import type { PcmPreview } from '../../audio/pcmCapture';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
 import {
@@ -9,27 +10,56 @@ import {
   type Peak,
 } from './waveformData';
 
+const formatSeconds = new Intl.NumberFormat('cs-CZ', {
+  maximumFractionDigits: 3,
+});
+
 export default function Waveform({
   live = false,
   analyser,
   pcm,
   preview,
+  position,
+  offset = 0,
+  onSeek,
 }: {
   live?: boolean;
   analyser?: AnalyserNode;
   pcm?: PcmSignal;
   preview?: PcmPreview;
+  position?: PlaybackPosition;
+  offset?: number;
+  onSeek?: (seconds: number) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const slider = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const input = slider.current;
+    if (!input) return;
+    input.value = String(offset);
+    if (!position) return;
+    let frame: number;
+    function follow() {
+      const current = position?.();
+      if (current == null || !input) return;
+      input.value = String(current);
+      frame = requestAnimationFrame(follow);
+    }
+    frame = requestAnimationFrame(follow);
+    return () => cancelAnimationFrame(frame);
+  }, [offset, position]);
 
   useEffect(() => {
     const canvas = ref.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
     const samples = preview?.samples ?? pcm?.channels[0];
-    const totalFrames = Math.floor(
-      MAX_RECORDING_SECONDS * (preview?.sampleRate ?? pcm?.sampleRate ?? 1),
-    );
+    const totalFrames =
+      pcm?.frameCount ??
+      Math.floor(
+        MAX_RECORDING_SECONDS * (preview?.sampleRate ?? pcm?.sampleRate ?? 1),
+      );
     const history: (Peak | undefined)[] = [];
     const analysed = analyser && new Float32Array(analyser.fftSize);
     const started = performance.now();
@@ -133,10 +163,30 @@ export default function Waveform({
           : 'Časový průběh celé nahrávky'}
         {' · automatické měřítko amplitudy'}
       </figcaption>
-      <canvas ref={ref} aria-hidden="true" />
-      <div className="waveform-axis" aria-label="Čas od 0 do 5 sekund">
-        {Array.from({ length: 6 }, (_, index) => (
-          <span key={index}>{index} s</span>
+      <div className="waveform-plot">
+        <canvas ref={ref} aria-hidden="true" />
+        {pcm && onSeek && (
+          <input
+            ref={slider}
+            className="waveform-seek"
+            type="range"
+            min={0}
+            max={pcm.duration}
+            step="any"
+            defaultValue={offset}
+            onChange={(event) => onSeek(event.currentTarget.valueAsNumber)}
+            aria-label="Pozice přehrávání v sekundách"
+          />
+        )}
+      </div>
+      <div
+        className="waveform-axis"
+        aria-label={pcm ? 'Čas nahrávky' : 'Čas od 0 do 5 sekund'}
+      >
+        {(pcm ? [0, 2.5, 5] : [0, 1, 2, 3, 4, 5]).map((index) => (
+          <span key={index}>
+            {pcm ? formatSeconds.format((index * pcm.duration) / 5) : index} s
+          </span>
         ))}
       </div>
     </figure>

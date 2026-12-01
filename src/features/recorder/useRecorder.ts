@@ -10,7 +10,7 @@ import {
   preparePcmCapture,
   type PcmPreview,
 } from '../../audio/pcmCapture';
-import { playPcm, type PlaybackPosition } from '../../audio/playback';
+import { playPcm, type PlaybackSession } from '../../audio/playback';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
 
 type RecorderState =
@@ -21,12 +21,15 @@ type RecorderState =
       analyser?: AnalyserNode;
       preview?: PcmPreview;
     }
-  | { status: 'ready'; pcm: PcmSignal }
-  | { status: 'playing'; pcm: PcmSignal; position?: PlaybackPosition }
+  | { status: 'ready' | 'paused' | 'playing'; pcm: PcmSignal }
   | { status: 'error'; message: string; pcm?: PcmSignal };
 
 export function useRecorder() {
   const [state, setState] = useState<RecorderState>({ status: 'idle' });
+  const [offset, setOffset] = useState(0);
+  const positionRef = useRef(0);
+  const session = useRef<PlaybackSession | null>(null);
+  const [playback, setPlayback] = useState<PlaybackSession | null>(null);
   const operation = useRef<AbortController | null>(null);
   const stopCapture = useRef<(() => void) | null>(null);
 
@@ -34,6 +37,7 @@ export function useRecorder() {
     const active = operation.current;
     operation.current = null;
     stopCapture.current = null;
+    session.current = null;
     active?.abort();
   }
 
@@ -46,6 +50,7 @@ export function useRecorder() {
     operation.current = controller;
     let limit: ReturnType<typeof setTimeout> | undefined;
     let clock: ReturnType<typeof setInterval> | undefined;
+    updateOffset(0);
     setState({ status: 'requesting-permission' });
 
     function clearTimers() {
@@ -159,17 +164,39 @@ export function useRecorder() {
     }
   }
 
+  function updateOffset(seconds: number) {
+    positionRef.current = seconds;
+    setOffset(seconds);
+  }
+
+  function seek(seconds: number) {
+    if (!('pcm' in state) || !state.pcm || !Number.isFinite(seconds)) return;
+    const target = Math.max(0, Math.min(state.pcm.duration, seconds));
+    updateOffset(target);
+    session.current?.seek(target);
+  }
+
   async function play() {
     if (operation.current || !('pcm' in state) || !state.pcm) return;
     const { pcm } = state;
+    if (positionRef.current >= pcm.duration) updateOffset(0);
     const controller = new AbortController();
     operation.current = controller;
     setState({ status: 'playing', pcm });
     try {
-      await playPcm(pcm, controller.signal, (position) => {
-        setState({ status: 'playing', pcm, position });
-      });
-      if (!controller.signal.aborted) setState({ status: 'ready', pcm });
+      await playPcm(
+        pcm,
+        controller.signal,
+        () => positionRef.current,
+        (next) => {
+          session.current = next;
+          setPlayback(next);
+        },
+      );
+      if (!controller.signal.aborted) {
+        updateOffset(pcm.duration);
+        setState({ status: 'ready', pcm });
+      }
     } catch {
       if (!controller.signal.aborted) {
         setState({
@@ -180,18 +207,35 @@ export function useRecorder() {
         });
       }
     } finally {
-      if (operation.current === controller) operation.current = null;
+      if (operation.current === controller) {
+        operation.current = null;
+        session.current = null;
+        setPlayback(null);
+      }
     }
   }
 
   function stopPlayback() {
-    if (state.status !== 'playing') return;
+    if (state.status !== 'playing' && state.status !== 'paused') return;
     cancel();
+    setPlayback(null);
+    updateOffset(0);
     setState({ status: 'ready', pcm: state.pcm });
+  }
+
+  function pause() {
+    if (state.status !== 'playing') return;
+    const seconds = session.current?.position() ?? positionRef.current;
+    cancel();
+    setPlayback(null);
+    updateOffset(seconds);
+    setState({ status: 'paused', pcm: state.pcm });
   }
 
   function reset() {
     cancel();
+    setPlayback(null);
+    updateOffset(0);
     setState({ status: 'idle' });
   }
 
@@ -200,6 +244,10 @@ export function useRecorder() {
     record,
     stopRecording: () => stopCapture.current?.(),
     play,
+    pause,
+    seek,
+    offset,
+    position: playback?.position,
     stopPlayback,
     reset,
   };

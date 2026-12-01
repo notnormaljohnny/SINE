@@ -1,17 +1,31 @@
 import type { PcmSignal } from '../dsp/pcm';
 
 export type PlaybackPosition = () => number | null;
+export interface PlaybackSession {
+  position: PlaybackPosition;
+  seek: (seconds: number) => void;
+}
 
 export async function playPcm(
   pcm: PcmSignal,
   signal: AbortSignal,
-  onStart: (position: PlaybackPosition) => void,
+  initialOffset: () => number,
+  onStart: (session: PlaybackSession) => void,
 ) {
   signal.throwIfAborted();
   const context = new AudioContext();
   let source: AudioBufferSourceNode | undefined;
   let finish: (() => void) | undefined;
   let closed = false;
+
+  function disconnect(stop: boolean) {
+    const node = source;
+    if (!node) return;
+    source = undefined;
+    node.onended = null;
+    if (stop) node.stop();
+    node.disconnect();
+  }
 
   function close() {
     if (closed) return;
@@ -20,12 +34,9 @@ export async function playPcm(
   }
 
   function onAbort() {
-    if (source) {
-      source.stop();
-      finish?.();
-    } else {
-      close();
-    }
+    disconnect(true);
+    finish?.();
+    close();
   }
 
   signal.addEventListener('abort', onAbort, { once: true });
@@ -43,46 +54,66 @@ export async function playPcm(
     pcm.channels.forEach((samples, index) =>
       buffer.getChannelData(index).set(samples),
     );
-    const node = context.createBufferSource();
-    source = node;
-    node.buffer = buffer;
-    node.connect(context.destination);
 
-    await new Promise<void>((resolve) => {
-      let active = true;
-      finish = () => {
-        active = false;
-        resolve();
-      };
-      node.onended = finish;
-      const started = context.currentTime;
-      node.start(started);
-      onStart(() => {
-        if (!active || signal.aborted) return null;
+    await new Promise<void>((resolve, reject) => {
+      let started = 0;
+      let offset = 0;
+      finish = resolve;
+
+      function seek(seconds: number) {
+        disconnect(true);
+        offset = seconds;
+        if (offset >= pcm.duration) {
+          resolve();
+          return;
+        }
+
+        try {
+          const node = context.createBufferSource();
+          source = node;
+          node.buffer = buffer;
+          node.connect(context.destination);
+          node.onended = () => {
+            if (source !== node) return;
+            disconnect(false);
+            resolve();
+          };
+          started = context.currentTime;
+          node.start(started, offset);
+        } catch (error) {
+          disconnect(false);
+          reject(error);
+        }
+      }
+
+      function position() {
+        if (!source || signal.aborted) return null;
         const timestamp = context.getOutputTimestamp?.();
         const outputTime = timestamp?.contextTime ?? NaN;
-        const outputMeasuredAt = timestamp?.performanceTime ?? NaN;
-        // Prefer the output clock while the context is actively rendering.
-        const position =
+        const measuredAt = timestamp?.performanceTime ?? NaN;
+        const now = context.currentTime;
+        const audioTime =
           context.state === 'running' &&
           Number.isFinite(outputTime) &&
-          Number.isFinite(outputMeasuredAt) &&
-          outputMeasuredAt > 0
+          Number.isFinite(measuredAt) &&
+          measuredAt > 0
             ? Math.min(
-                context.currentTime,
-                outputTime +
-                  Math.max(0, performance.now() - outputMeasuredAt) / 1000,
+                now,
+                outputTime + Math.max(0, performance.now() - measuredAt) / 1000,
               )
-            : context.currentTime;
-        return Math.max(0, Math.min(pcm.duration, position - started));
-      });
+            : now;
+        return Math.max(
+          offset,
+          Math.min(pcm.duration, offset + audioTime - started),
+        );
+      }
+
+      seek(initialOffset());
+      if (source) onStart({ position, seek });
     });
   } finally {
     signal.removeEventListener('abort', onAbort);
-    if (source) {
-      source.onended = null;
-      source.disconnect();
-    }
+    disconnect(false);
     close();
   }
 }
