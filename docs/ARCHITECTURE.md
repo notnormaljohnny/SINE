@@ -1,16 +1,16 @@
 # Architektura SINE
 
-Vstupní bod `src/main.tsx` připojí React k dokumentu. `App.tsx` skládá úvodní stránku a přehled plánovaných modulů. Verze se čte z `package.json`.
+Vstupní bod `src/main.tsx` připojí React k dokumentu. `App.tsx` skládá úvodní stránku s odkazem na funkční modul nahrávání. Verze se čte z `package.json`.
 
 ## Hranice modulů
 
-- `features/recorder` bude řídit uživatelský průběh nahrávání, importu a přehrávání.
+- `features/recorder` řídí průběh nahrávání a přehrávání.
 - `features/analyzer` zobrazí výsledky analýzy z DSP vrstvy.
 - `features/synthesizer` spravuje parametry sinusových složek a předá je výpočtu a přehrávači.
 - `features/education` obsahuje výukový obsah a scénáře experimentů.
 - `features/assistant` zprostředkuje předem připravenou kontextovou nápovědu.
 
-Funkční moduly smějí využívat prezentační komponenty, audio vrstvu, DSP a pracovní vlákna. Audio vrstva a DSP jsou nezávislé na Reactu. DSP pracuje s číselnými daty a nevyžaduje prohlížeč ani `AudioContext`.
+Funkční moduly smějí využívat prezentační komponenty, audio vrstvu, DSP a pracovní vlákna. Audio vrstva a reprezentace PCM jsou nezávislé na Reactu. Budoucí DSP výpočty pracují s PCM a nepotřebují `AudioContext`.
 
 ## Audio, soukromí a kompatibilita
 
@@ -20,6 +20,16 @@ Přístup k mikrofonu vyžádej až po akci uživatele a počítej s odmítnutí
 
 Rozhraní DSP musí uvádět jednotky a vzorkovací frekvenci. Testuj známé signály, normalizaci, okénkování, DC složku, Nyquistovu frekvenci, fázi a toleranci rekonstrukce. Spektrum popisuje složky signálu a samo o sobě neurčuje fyzické zdroje zvuku. Výpočetně náročné úlohy přesuň po změření výkonu do Web Workeru. Ošetři zastaralé výsledky při rychlé změně vstupů a u přenosu bufferů stanov vlastnictví dat.
 
-## Podklad pro SINE-002
+## Záznam mikrofonu a graf
 
-Pro první audio funkci navrhni stavový model nahrávání a rozhraní audio služby. Definuj datový formát PCM včetně vzorkovací frekvence a počtu kanálů. Připrav ověření odmítnutého oprávnění, pětisekundového limitu a uvolnění stop při ukončení.
+Kliknutí zahájí aktivaci Web Audio a žádost pouze o mikrofon. Mono je preference vstupu. U voleb AGC, potlačení šumu a ozvěny, které prohlížeč zná, aplikace nejprve požaduje vypnutí pomocí `exact: false`. Pokud zařízení těmto omezením nevyhoví, opakuje žádost s `ideal: false`. Nastavení viditelná pro web nezaručují vypnutí zpracování v systému či zařízení. `AbortController` řídí zrušení a pozdě získaný stream se uvolní.
+
+Hlavní cesta používá `AudioWorklet`. Procesor čte PCM bloky z mikrofonního uzlu, průměruje dostupné kanály a zastaví sběr po `floor(5 × sampleRate)` skutečně přijatých vzorcích nebo po ručním zastavení. Poslední rozpracovaný blok odešle před dokončením. Výstupní audio uzel má tichý výstup a spojení s destinací pouze udržuje graf aktivní. PCM používá skutečnou frekvenci audio kontextu, nikoli požadovanou frekvenci zařízení. Délka je počet vzorků dělený touto frekvencí. Čekání na start ani mezery, kdy procesor nedostane vstupní data, nevytvářejí doplněné vzorky.
+
+Při chybě nebo odpojení zařízení se záznam ukončí s chybou. Dokončení i zrušení odpojí uzly, zavře port a audio kontext a uvolní mikrofonní stopy. Přehrávač načítá původní mono PCM bez úpravy hlasitosti.
+
+MediaRecorder je náhradní cesta, pokud AudioWorklet chybí nebo jeho inicializace selže před připojením mikrofonního zdroje. UI zobrazí přípravu až do prvního PCM bloku nebo události `start` MediaRecorderu. Zrušení během přípravy uvolní vstup a audio kontext. Časovač běží od jeho události `start`, poslední blok se zpracuje před uvolněním stop a dekódování poskytne skutečné PCM. Kodek, případné převzorkování a odlišné časování prohlížeče mohou ovlivnit délku. Test na MacBooku ukázal 4,3–4,7 s po uplynutí časovače. Bez časové stopy prohlížeče a původního zakódovaného záznamu nelze určit, zda tato odchylka vznikala při náběhu vstupu, kódování nebo dekódování. Přímý sběr odstraňuje rozdíl mezi časovačem a počtem přijatých vzorků i závislost na kodeku.
+
+AudioWorklet předává PCM po blocích přibližně 10 ms a hlavní vlákno je připojuje do jednoho předem alokovaného bufferu. Počet přijatých vzorků určuje polohu grafu i odpočet. Canvas kontroluje nové vzorky přes `requestAnimationFrame` a při změně dopočítá pouze nové minimum a maximum pro každý sloupec v rozlišení Canvasu. Při změně rozměrů znovu agreguje dosavadní data. Když se snímek opozdí, další snímek zpracuje celý dosud nevykreslený úsek. Odpočet se aktualizuje nezávisle po desetinách sekundy.
+
+Osa zůstává 0–5 s. U MediaRecorderu je živý náhled z analyzéru časově vzorkovaný a mezery může vynechat. Výsledný graf vychází z uloženého PCM. Svislé měřítko je vizuální a relativní vůči největší dosavadní špičce, se spodní mezí 0,001, aby nulový signál i velmi slabý šum zůstaly blízko středu.

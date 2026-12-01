@@ -27,7 +27,26 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.1.0 zobrazuje responzivní českou úvodní stránku s přehledem modulů. Plánované moduly zahrnují nahrávání a import zvuku, analýzu signálu včetně Fourierovy analýzy, syntézu zvuku, výuku akustiky a výukového pomocníka.
+Verze 0.2.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a zůstává v paměti prohlížeče.
+
+## Ruční ověření nahrávání
+
+1. Na localhostu nebo přes HTTPS otevři modul **Nahrávání mikrofonem**. Ověř, že prohlížeč vyžádá oprávnění až po kliknutí na **Spustit nahrávání**.
+2. Oprávnění nejprve zamítni a ověř českou chybu. Potom přístup povol v nastavení webu a nahraj krátkou řeč nebo tón. Ověř odpočet a ruční zastavení.
+3. Pořiď další záznam a nech vypršet pět sekund. Výsledný počet vzorků na kanál nesmí překročit pětinásobek zobrazené vzorkovací frekvence.
+4. Přehraj záznam, zastav ho a ověř, že nové přehrání začne od začátku. Nech přehrávání i přirozeně doběhnout. Smaž záznam a ověř, že zmizely údaje i ovládání přehrávání.
+5. Zruš čekající žádost a teprve poté ji v prohlížeči potvrď. Mikrofon se musí uvolnit. Ověř také odchod ze stránky během záznamu a odpojení externího mikrofonu.
+6. Kroky zopakuj v Chrome, Edge, Firefoxu a Safari a na Androidu a iOS podle dostupnosti. Pro test na telefonu použij důvěryhodné HTTPS. Zkontroluj také ovládání klávesnicí, čtečku obrazovky a úzký displej.
+
+### Regresní kontrola na macOS
+
+- V prohlížeči na localhostu pořiď alespoň tři automaticky ukončené nahrávky. Střídej ticho, řeč a tlesknutí. Průběh se má postupně vykreslovat na ose 0–5 s, po jedné sekundě zhruba do první pětiny. Ověř, že je ticho blízko středové osy a tichá řeč je viditelná díky automatickému měřítku. Po ukončení má graf vycházet z celé nahrávky. Zapiš prohlížeč, verzi a skutečnou délku. Délka má být blízko pěti sekundám a případný opakovaný rozdíl kolem půl sekundy zaznamenej.
+- Při nastaveném stereo výstupu a vycentrovaném vyvážení macOS si poslechni konec záznamu přes reproduktory i sluchátka podle dostupnosti. Zvuk má zůstat uprostřed. Rozhraní má uvést jeden PCM kanál.
+- Opakuj s ručním zastavením a ověř, že po dokončení končí indikátor mikrofonu. Jakmile nahrávku smažeš, má zmizet i její graf.
+
+### Známé omezení
+
+V Safari na macOS může během nahrávání nežádoucím způsobem kolísat hlasitost mikrofonu. Příčina zatím není potvrzená. Nahrávání ve Firefoxu bylo ručně ověřeno jako funkční.
 
 ## Struktura
 

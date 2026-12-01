@@ -48,37 +48,114 @@ h1 {
   margin-top: 0.75rem;
 }
 
-.description,
-.module > p:last-child {
+.description {
   color: #bacbd0;
 }
 
-.version,
-.status {
+.version {
   color: #8ceadc;
   font-size: 0.875rem;
   font-weight: 650;
 }
 
-.overview {
-  margin-top: clamp(2rem, 5vw, 3.5rem);
+.intro-nav {
+  margin-top: 1rem;
 }
 
-.modules {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: 1rem;
-  padding: 0;
-  list-style: none;
+.intro-nav a {
+  color: #8ceadc;
+  text-underline-offset: 0.18em;
 }
 
-.module {
-  padding: 1.25rem;
+.recorder {
+  scroll-margin-top: 1rem;
+  margin-top: 2rem;
+  padding: clamp(1.25rem, 4vw, 2rem);
   border: 1px solid #345360;
   border-radius: 0.875rem;
   background: #101f2a;
 }
 
-.module h3 {
-  margin-block: 0.4rem 0.2rem;
+.recorder > p {
+  margin-block: 0.75rem;
+  max-width: 65ch;
+}
+
+.recorder-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.recorder button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid #598786;
+  border-radius: 0.5rem;
+  background: #184449;
+  color: #eaf3f3;
+  font: inherit;
+  cursor: pointer;
+}
+
+.recorder button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid #8ceadc;
+  outline-offset: 4px;
+}
+
+.recording-time {
+  display: block;
+  margin-bottom: 1rem;
+}
+
+.recording-time progress {
+  display: block;
+  width: min(100%, 20rem);
+  accent-color: #8ceadc;
+}
+
+.signal-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0;
+}
+
+.signal-details dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.recorder-error {
+  color: #ffc0b7;
+}
+
+.waveform {
+  margin: 1rem 0;
+}
+
+.waveform canvas {
+  display: block;
+  width: 100%;
+  height: clamp(7rem, 24vw, 11rem);
+  border-radius: 0.5rem;
+  background: #0c151c;
+}
+
+.waveform figcaption {
+  margin-bottom: 0.4rem;
+  color: #bacbd0;
+}
+
+.waveform-axis {
+  display: flex;
+  justify-content: space-between;
+  color: #bacbd0;
+  font-size: 0.875rem;
+  margin-top: 0.3rem;
 }
