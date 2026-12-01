@@ -252,17 +252,25 @@ h1 {
   position: relative;
 }
 
-.spectrum-readout {
-  min-block-size: 2.8rem;
-}
-
 .spectrum-tooltip {
-  font-size: 0.8rem;
+  position: absolute;
+  box-sizing: border-box;
+  max-block-size: calc(100% - 8px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid #52717b;
+  border-radius: 0.3rem;
+  background: #101f2a;
   color: #eaf3f3;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  pointer-events: none;
 }
 
 .spectrum-guide {
   position: absolute;
+  z-index: 1;
   bottom: 0;
   inline-size: 1px;
   background: rgb(245 205 122 / 55%);

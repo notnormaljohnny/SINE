@@ -12,6 +12,8 @@ import {
   MIN_HZ,
   nearestBin,
   toDbfs,
+  tooltipHorizontal,
+  tooltipTop,
 } from './spectrumScale';
 
 function spectrumY(amplitude: number, height: number) {
@@ -45,7 +47,7 @@ export default function Spectrum({
   const guideRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLOutputElement>(null);
   const axisRef = useRef<HTMLDivElement>(null);
-  const probe = useRef<number | null>(null);
+  const probe = useRef<{ x: number; y: number } | null>(null);
   const ticks = useMemo(
     () => [
       MIN_HZ,
@@ -108,6 +110,10 @@ export default function Spectrum({
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       context.clearRect(0, 0, width, height);
+      if (xRatios[0] > 0) {
+        context.fillStyle = 'rgba(147, 177, 188, 0.10)';
+        context.fillRect(0, 0, xRatios[0] * width, height);
+      }
       context.lineWidth = ratio;
       context.strokeStyle = '#345360';
       context.beginPath();
@@ -131,13 +137,29 @@ export default function Spectrum({
       const firstX = xRatios[0] * width;
       const lastX = xRatios[xRatios.length - 1] * width;
       context.beginPath();
-      context.moveTo(firstX, spectrumY(levels[firstBin], height));
-      // Keep every measured bin on the curve, including bins sharing a pixel.
+      let previousX = firstX;
+      let previousY = spectrumY(levels[firstBin], height);
+      context.moveTo(previousX, previousY);
       for (let index = 1; index < xRatios.length; index++) {
-        context.lineTo(
-          xRatios[index] * width,
-          spectrumY(levels[firstBin + index], height),
-        );
+        const bin = firstBin + index;
+        const x = xRatios[index] * width;
+        const y = spectrumY(levels[bin], height);
+        if (bin * binWidth <= 120) {
+          // Ordered control points keep the segment between its two measured levels.
+          const third = (x - previousX) / 3;
+          context.bezierCurveTo(
+            previousX + third,
+            previousY,
+            x - third,
+            y,
+            x,
+            y,
+          );
+        } else {
+          context.lineTo(x, y);
+        }
+        previousX = x;
+        previousY = y;
       }
       context.strokeStyle = '#8ceadc';
       context.stroke();
@@ -150,30 +172,48 @@ export default function Spectrum({
 
     function updateProbe() {
       if (!tooltip || !canvas || !guide || !view) return;
-      const ratio = probe.current;
-      if (ratio === null || firstBin > lastBin) {
+      const point = probe.current;
+      if (point === null || firstBin > lastBin) {
         guide.hidden = true;
         tooltip.hidden = true;
         return;
       }
-      const hz = frequencyAt(ratio, maxHz);
+      const hz = frequencyAt(point.x, maxHz);
       const bin = nearestBin(hz, binWidth, firstBin, lastBin);
-      tooltip.textContent = `Kurzor ${formatFrequency(hz, binWidth)} · FFT bin ${bin} (${formatFrequency(bin * binWidth, binWidth)}) · ${formatDbfs(view?.measured[bin] ?? 0)}`;
-      guide.style.left = `${xRatios[bin - firstBin] * 100}%`;
-      const top = spectrumY(view.levels[bin], canvas.height) / canvas.height;
-      guide.style.top = `${top * 100}%`;
+      const text = `Kurzor ${formatFrequency(hz, binWidth)} · FFT bin ${bin} (${formatFrequency(bin * binWidth, binWidth)}) · ${formatDbfs(view.measured[bin])}`;
+      if (tooltip.textContent !== text) tooltip.textContent = text;
+      const x = xRatios[bin - firstBin];
+      const y = spectrumY(view.levels[bin], canvas.height) / canvas.height;
+      guide.style.left = `${x * 100}%`;
+      guide.style.top = `${y * 100}%`;
       guide.hidden = false;
       tooltip.hidden = false;
+
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const horizontal = tooltipHorizontal(width, point.x * width, x * width);
+      tooltip.style.inlineSize = `${horizontal.width}px`;
+      tooltip.style.left = `${horizontal.left}px`;
+      tooltip.style.top = `${tooltipTop(height, point.y * height, y * height, tooltip.offsetHeight, horizontal.beside)}px`;
     }
 
     function pointAt(event: PointerEvent) {
       if (!canvas) return;
       const bounds = canvas.getBoundingClientRect();
       if (bounds.width <= 0) return;
-      probe.current = Math.max(
-        0,
-        Math.min(1, (event.clientX - bounds.left) / bounds.width),
-      );
+      probe.current = {
+        x: Math.max(
+          0,
+          Math.min(1, (event.clientX - bounds.left) / bounds.width),
+        ),
+        y:
+          bounds.height > 0
+            ? Math.max(
+                0,
+                Math.min(1, (event.clientY - bounds.top) / bounds.height),
+              )
+            : 0.5,
+      };
       updateProbe();
     }
 
@@ -252,19 +292,13 @@ export default function Spectrum({
               ? 'Živý analyzér právě přehrávaného úseku.'
               : 'Spektrum úseku u vybrané pozice. Při přehrávání graf sleduje aktuální úsek.'}{' '}
             Úsek má {format.format((analyzer.frameCount / sampleRate) * 1000)}{' '}
-            ms. Rozestup bodů FFT je {format.format(analyzer.binWidth)} Hz.
+            ms. Rozestup bodů FFT je {format.format(analyzer.binWidth)} Hz. V
+            basech jsou body na logaritmické ose řidší. Křivka je pouze graficky
+            spojuje a šedý okraj označuje úsek před prvním zobrazeným bodem.
             {analyzer.frameCount < FFT_SIZE &&
               ' Krátký záznam má nižší rozlišení i po doplnění nul.'}
           </figcaption>
           <p>Amplituda v dBFS (0 dBFS = plná amplituda sinusového tónu)</p>
-          <div className="spectrum-readout">
-            <output
-              ref={tooltipRef}
-              className="spectrum-tooltip"
-              aria-live="off"
-              hidden
-            />
-          </div>
           <div className="spectrum-chart">
             <div className="spectrum-marks" aria-hidden="true">
               {levelsDb.map((level) => (
@@ -282,6 +316,12 @@ export default function Spectrum({
                   ref={guideRef}
                   className="spectrum-guide"
                   aria-hidden="true"
+                  hidden
+                />
+                <output
+                  ref={tooltipRef}
+                  className="spectrum-tooltip"
+                  aria-live="off"
                   hidden
                 />
               </div>

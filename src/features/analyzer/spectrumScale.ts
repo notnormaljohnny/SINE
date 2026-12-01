@@ -44,3 +44,51 @@ export function formatDbfs(amplitude: number) {
     ? `${decibels.format(toDbfs(amplitude))} dBFS`
     : '−∞ dBFS (ticho)';
 }
+
+const TOOLTIP_INSET = 4;
+const PROBE_GAP = 10;
+
+export function tooltipHorizontal(
+  plotWidth: number,
+  cursorX: number,
+  binX: number,
+) {
+  const preferred = Math.max(0, Math.min(224, plotWidth - 2 * TOOLTIP_INSET));
+  const rightStart = Math.max(cursorX, binX) + PROBE_GAP;
+  const leftEnd = Math.min(cursorX, binX) - PROBE_GAP;
+  const rightRoom = plotWidth - TOOLTIP_INSET - rightStart;
+  const leftRoom = leftEnd - TOOLTIP_INSET;
+  const right =
+    rightRoom >= preferred || (leftRoom < preferred && rightRoom >= leftRoom);
+  const room = right ? rightRoom : leftRoom;
+  if (room >= Math.min(100, preferred)) {
+    const width = Math.min(preferred, room);
+    return { width, left: right ? rightStart : leftEnd - width, beside: true };
+  }
+
+  return {
+    width: preferred,
+    left: Math.max(
+      TOOLTIP_INSET,
+      Math.min(plotWidth - preferred - TOOLTIP_INSET, cursorX - preferred / 2),
+    ),
+    beside: false,
+  };
+}
+
+export function tooltipTop(
+  plotHeight: number,
+  cursorY: number,
+  binY: number,
+  height: number,
+  beside: boolean,
+) {
+  const nearCursor = cursorY - height / 2;
+  const preferred = beside
+    ? nearCursor
+    : Math.min(nearCursor, binY - height - PROBE_GAP);
+  return Math.max(
+    TOOLTIP_INSET,
+    Math.min(plotHeight - height - TOOLTIP_INSET, preferred),
+  );
+}

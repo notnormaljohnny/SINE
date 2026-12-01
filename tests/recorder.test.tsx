@@ -83,6 +83,8 @@ const analyser = {
 const liveSource = { connect: vi.fn(), disconnect: vi.fn() };
 const drawing = {
   clearRect: vi.fn(),
+  fillRect: vi.fn(),
+  bezierCurveTo: vi.fn(),
   beginPath: vi.fn(),
   moveTo: vi.fn(),
   lineTo: vi.fn(),
@@ -607,6 +609,74 @@ describe('modul nahrávání v DOM', () => {
     expect(tooltip.textContent).toMatch(
       /Kurzor ≈ .* Hz · FFT bin \d+ \(≈ .* Hz\) · .*dBFS/,
     );
+  });
+
+  it('odliší oblast před prvním basovým binem a spojí skutečné hodnoty bez překmitu', async () => {
+    const rate = 48000;
+    const binWidth = rate / 4096;
+    const buffer = audioBuffer(16000, rate);
+    const signal = Float32Array.from(
+      { length: 16000 },
+      (_, frame) => 0.5 * Math.sin((2 * Math.PI * 4 * binWidth * frame) / rate),
+    );
+    for (let channel = 0; channel < 2; channel++)
+      buffer.getChannelData(channel).set(signal);
+    decode.mockResolvedValueOnce(buffer);
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const chart =
+      container.querySelector<HTMLCanvasElement>('.spectrum canvas')!;
+    Object.defineProperties(chart, {
+      clientWidth: { value: 640 },
+      clientHeight: { value: 100 },
+    });
+    vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue({
+      left: 10,
+      top: 20,
+      width: 640,
+      height: 100,
+    } as DOMRect);
+    drawing.fillRect.mockClear();
+    drawing.bezierCurveTo.mockClear();
+    resizeCallbacks.get(chart)!();
+    const x = (bin: number) =>
+      (640 * Math.log((bin * binWidth) / 20)) / Math.log(1000);
+    expect(drawing.fillRect).toHaveBeenCalledExactlyOnceWith(
+      0,
+      0,
+      expect.any(Number),
+      100,
+    );
+    expect(drawing.fillRect.mock.calls[0][2]).toBeCloseTo(x(2));
+    const curves = drawing.bezierCurveTo.mock.calls;
+    expect(curves.length).toBeGreaterThan(2);
+    for (let index = 0; index < curves.length; index++) {
+      const [x1, y1, x2, y2, endX, endY] = curves[index];
+      expect(x1).toBeGreaterThan(x(index + 2));
+      expect(x2).toBeGreaterThan(x1);
+      expect(endX).toBeCloseTo(x(index + 3));
+      expect(x2).toBeLessThan(endX);
+      expect(y2).toBe(endY);
+      if (index > 0) expect(y1).toBe(curves[index - 1][5]);
+    }
+
+    const tooltip =
+      container.querySelector<HTMLOutputElement>('.spectrum-tooltip')!;
+    Object.defineProperty(tooltip, 'offsetHeight', { value: 30 });
+    chart.dispatchEvent(
+      new MouseEvent('pointermove', { clientX: 10 + x(4), clientY: 23 }),
+    );
+    expect(chart.parentElement?.contains(tooltip)).toBe(true);
+    expect(tooltip.textContent).toContain('FFT bin 4 (≈ 50 Hz) · -6 dBFS');
+    expect(parseFloat(tooltip.style.left)).toBeGreaterThan(x(4));
+    expect(tooltip.style.top).toBe('4px');
+    chart.dispatchEvent(
+      new MouseEvent('pointermove', { clientX: 649, clientY: 119 }),
+    );
+    expect(
+      parseFloat(tooltip.style.left) + parseFloat(tooltip.style.inlineSize),
+    ).toBeLessThan(639);
+    expect(tooltip.style.top).toBe('66px');
   });
 
   it('ukotví sondu na dostupný bin a zobrazí ticho u spodního okraje i po změně velikosti', async () => {
