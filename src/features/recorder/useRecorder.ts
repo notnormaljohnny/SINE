@@ -5,7 +5,7 @@ import {
   openMicrophone,
 } from '../../audio/microphone';
 import { createLiveWaveform } from '../../audio/liveWaveform';
-import { preparePcmCapture } from '../../audio/pcmCapture';
+import { preparePcmCapture, type PcmPreview } from '../../audio/pcmCapture';
 import { playPcm } from '../../audio/playback';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
 
@@ -15,7 +15,7 @@ type RecorderState =
       status: 'recording';
       remaining: number;
       analyser?: AnalyserNode;
-      preview?: PcmSignal;
+      preview?: PcmPreview;
     }
   | { status: 'ready' | 'playing'; pcm: PcmSignal }
   | { status: 'error'; message: string; pcm?: PcmSignal };
@@ -63,23 +63,26 @@ export function useRecorder() {
       if (!direct) live = createLiveWaveform();
       const stream = await openMicrophone(signal, !!direct);
       if (direct) {
-        let stopping = false;
-        const capture = direct.capture(stream, signal, (preview) => {
-          if (!stopping) {
-            setState({
-              status: 'recording',
-              remaining: MAX_RECORDING_SECONDS - preview.duration,
-              preview,
-            });
-          }
-        });
+        const capture = direct.capture(stream, signal);
+        const { preview } = capture;
+        const updateClock = () =>
+          setState({
+            status: 'recording',
+            remaining: Math.max(
+              0,
+              MAX_RECORDING_SECONDS -
+                Math.floor((preview.frameCount * 10) / preview.sampleRate) / 10,
+            ),
+            preview,
+          });
         stopCapture.current = () => {
-          stopping = true;
           stopCapture.current = null;
+          clearTimers();
           setState({ status: 'processing' });
           capture.stop();
         };
-        setState({ status: 'recording', remaining: MAX_RECORDING_SECONDS });
+        updateClock();
+        clock = setInterval(updateClock, 100);
         const pcm = await capture.result;
         if (!signal.aborted) setState({ status: 'ready', pcm });
         return;

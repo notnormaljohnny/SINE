@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { monoPcm } from '../src/dsp/pcm';
 import {
   amplitudeScale,
-  pcmPeaks,
+  createPcmEnvelope,
 } from '../src/features/recorder/waveformData';
 
 type Processor = {
@@ -71,13 +71,19 @@ it('mapuje PCM na postupně vyplňovanou časovou osu a zachovává špičky', (
   const input = new Float32Array(500);
   input.set([0.01, -0.02], 8);
   input[298] = 0.04;
-  expect(pcmPeaks(input.subarray(0, 100), 500)).toHaveLength(50);
-  expect(pcmPeaks(input.subarray(0, 300), 500)).toHaveLength(150);
-  const final = pcmPeaks(input, 500);
-  expect(final).toHaveLength(250);
-  expect(final[4]).toEqual({ min: input[9], max: input[8] });
-  expect(final[149].max).toBe(input[298]);
-  expect(amplitudeScale(final)).toBe(input[298]);
+  const envelope = createPcmEnvelope(500, 250);
+  envelope.append(input, 100);
+  expect(envelope.filled).toBe(50);
+  expect(envelope.minimum[4]).toBe(input[9]);
+  expect(envelope.maximum[4]).toBe(input[8]);
+  input[8] = 0.9; // Previously consumed samples must not be scanned again.
+  envelope.append(input, 300);
+  expect(envelope.filled).toBe(150);
+  expect(envelope.maximum[4]).toBeCloseTo(0.01);
+  expect(envelope.maximum[149]).toBe(input[298]);
+  envelope.append(input, 500);
+  expect(envelope.filled).toBe(250);
+  expect(envelope.scale).toBe(input[298]);
 });
 
 it('použije kladné spodní měřítko pro ticho i velmi slabý šum', () => {

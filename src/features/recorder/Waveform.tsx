@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import type { PcmPreview } from '../../audio/pcmCapture';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
 import {
   amplitudeScale,
-  pcmPeaks,
+  createPcmEnvelope,
   samplePeak,
   WAVEFORM_BINS,
   type Peak,
@@ -12,38 +13,48 @@ export default function Waveform({
   live = false,
   analyser,
   pcm,
+  preview,
 }: {
   live?: boolean;
   analyser?: AnalyserNode;
   pcm?: PcmSignal;
+  preview?: PcmPreview;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const peaks = useMemo(
-    () =>
-      pcm
-        ? pcmPeaks(
-            pcm.channels[0],
-            Math.floor(MAX_RECORDING_SECONDS * pcm.sampleRate),
-          )
-        : [],
-    [pcm],
-  );
 
   useEffect(() => {
     const canvas = ref.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
+    const samples = preview?.samples ?? pcm?.channels[0];
+    const totalFrames = Math.floor(
+      MAX_RECORDING_SECONDS * (preview?.sampleRate ?? pcm?.sampleRate ?? 1),
+    );
     const history: (Peak | undefined)[] = [];
-    const data = analyser && new Float32Array(analyser.fftSize);
+    const analysed = analyser && new Float32Array(analyser.fftSize);
     const started = performance.now();
+    let envelope: ReturnType<typeof createPcmEnvelope> | undefined;
+    let lastFrames = -1;
+    let pending: number | undefined;
 
-    function draw() {
-      if (!canvas || !context) return;
+    function draw(
+      canvas: HTMLCanvasElement,
+      context: CanvasRenderingContext2D,
+    ) {
       const ratio = window.devicePixelRatio || 1;
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
       const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+      const frames = preview?.frameCount ?? pcm?.frameCount ?? 0;
+      const columns = analyser ? WAVEFORM_BINS : Math.min(width, totalFrames);
+      const resized = canvas.width !== width || canvas.height !== height;
+      if (!analyser && envelope && !resized && frames === lastFrames) return;
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
+      if (!envelope || resized)
+        envelope = createPcmEnvelope(totalFrames, columns);
+      if (samples) envelope.append(samples, frames);
+      lastFrames = frames;
+
       context.clearRect(0, 0, width, height);
       context.beginPath();
       context.moveTo(0, height / 2);
@@ -52,52 +63,65 @@ export default function Waveform({
       context.strokeStyle = '#52717b';
       context.stroke();
 
-      const visible = analyser ? history : peaks;
-      const scale = amplitudeScale(visible);
+      const scale = analyser ? amplitudeScale(history) : envelope.scale;
+      const step = width / columns;
       const y = (value: number) => height / 2 - (value / scale) * height * 0.44;
       context.beginPath();
       context.strokeStyle = '#8ceadc';
-      context.lineWidth = Math.max(ratio, width / WAVEFORM_BINS);
-      visible.forEach((peak, index) => {
-        if (!peak) return;
-        const x = ((index + 0.5) * width) / WAVEFORM_BINS;
-        context.moveTo(x, y(peak.min));
-        context.lineTo(x, Math.min(height, Math.max(y(peak.max), 0)));
-        if (peak.min === peak.max) context.lineTo(x + 1, y(peak.max));
-      });
+      context.lineWidth = step;
+      for (
+        let column = 0;
+        column < (analyser ? history.length : envelope.filled);
+        column++
+      ) {
+        const peak = history[column];
+        if (analyser && !peak) continue;
+        const low = peak?.min ?? envelope.minimum[column];
+        const high = peak?.max ?? envelope.maximum[column];
+        const x = (column + 0.5) * step;
+        context.moveTo(x, y(low));
+        // A single-valued bin still needs a visible mark.
+        context.lineTo(low === high ? x + step / 2 : x, y(high));
+      }
       context.stroke();
     }
 
-    let frame = 0;
     function animate() {
-      if (!analyser || !data) return;
-      analyser.getFloatTimeDomainData(data);
-      const elapsed = (performance.now() - started) / 1000;
-      const index = Math.min(
-        WAVEFORM_BINS - 1,
-        Math.floor((elapsed / MAX_RECORDING_SECONDS) * WAVEFORM_BINS),
-      );
-      const peak = samplePeak(data);
-      const previous = history[index];
-      history[index] = previous
-        ? {
-            min: Math.min(previous.min, peak.min),
-            max: Math.max(previous.max, peak.max),
-          }
-        : peak;
-      draw();
-      frame = requestAnimationFrame(animate);
+      if (analyser && analysed) {
+        analyser.getFloatTimeDomainData(analysed);
+        const elapsed = (performance.now() - started) / 1000;
+        const index = Math.min(
+          WAVEFORM_BINS - 1,
+          Math.floor((elapsed / MAX_RECORDING_SECONDS) * WAVEFORM_BINS),
+        );
+        const peak = samplePeak(analysed);
+        const previous = history[index];
+        history[index] = previous
+          ? {
+              min: Math.min(previous.min, peak.min),
+              max: Math.max(previous.max, peak.max),
+            }
+          : peak;
+      }
+      pending = undefined;
+      schedule();
+    }
+
+    const render = () => draw(canvas, context);
+    function schedule() {
+      render();
+      if (preview || analyser) pending = requestAnimationFrame(animate);
     }
 
     if (analyser) animate();
-    else draw();
-    const observer = new ResizeObserver(draw);
+    else schedule();
+    const observer = new ResizeObserver(render);
     observer.observe(canvas);
     return () => {
-      if (analyser) cancelAnimationFrame(frame);
+      if (pending !== undefined) cancelAnimationFrame(pending);
       observer.disconnect();
     };
-  }, [analyser, peaks]);
+  }, [analyser, pcm, preview]);
 
   return (
     <figure className="waveform">
@@ -106,8 +130,8 @@ export default function Waveform({
           ? analyser
             ? 'Živý náhled z analyzéru'
             : 'Živý průběh zachycených vzorků'
-          : 'Časový průběh celé nahrávky'}{' '}
-        · automatické měřítko amplitudy
+          : 'Časový průběh celé nahrávky'}
+        {' · automatické měřítko amplitudy'}
       </figcaption>
       <canvas ref={ref} aria-hidden="true" />
       <div className="waveform-axis" aria-label="Čas od 0 do 5 sekund">

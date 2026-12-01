@@ -1,5 +1,11 @@
 import { MAX_RECORDING_SECONDS, monoPcm, type PcmSignal } from '../dsp/pcm';
 
+export interface PcmPreview {
+  readonly samples: Float32Array;
+  readonly sampleRate: number;
+  readonly frameCount: number;
+}
+
 export function preparePcmCapture() {
   if (
     typeof AudioWorkletNode !== 'function' ||
@@ -23,16 +29,19 @@ export function preparePcmCapture() {
     void context.close().catch(() => undefined);
   }
 
-  function capture(
-    stream: MediaStream,
-    signal: AbortSignal,
-    onSamples: (pcm: PcmSignal) => void,
-  ) {
+  function capture(stream: MediaStream, signal: AbortSignal) {
     const tracks = stream.getTracks();
     const sampleRate = context.sampleRate;
     const limit = Math.floor(MAX_RECORDING_SECONDS * sampleRate);
     const samples = new Float32Array(limit);
     let used = 0;
+    const preview: PcmPreview = {
+      samples,
+      sampleRate,
+      get frameCount() {
+        return used;
+      },
+    };
     let input: MediaStreamAudioSourceNode | undefined;
     let node: AudioWorkletNode | undefined;
     let watchdog: ReturnType<typeof setTimeout>;
@@ -76,7 +85,7 @@ export function preparePcmCapture() {
         input = context.createMediaStreamSource(stream);
         node = new AudioWorkletNode(context, 'sine-pcm-recorder', {
           outputChannelCount: [1],
-          processorOptions: { limit, batchSize: Math.ceil(sampleRate / 20) },
+          processorOptions: { limit, batchSize: Math.ceil(sampleRate / 100) },
         });
         node.onprocessorerror = fail;
         node.port.onmessage = ({
@@ -88,11 +97,14 @@ export function preparePcmCapture() {
               resolve(monoPcm(samples.subarray(0, used), sampleRate));
               return;
             }
-            if (!(data instanceof Float32Array) || used + data.length > limit)
+            if (
+              !(data instanceof Float32Array) ||
+              used + data.length > limit ||
+              !data.every(Number.isFinite)
+            )
               throw new Error();
             samples.set(data, used);
             used += data.length;
-            onSamples(monoPcm(samples.subarray(0, used), sampleRate));
           } catch {
             fail();
           }
@@ -110,6 +122,7 @@ export function preparePcmCapture() {
     });
 
     return {
+      preview,
       stop: () => {
         stopRequested = true;
         node?.port.postMessage('stop');

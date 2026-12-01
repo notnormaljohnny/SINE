@@ -50,7 +50,7 @@ export default function Recorder() {
         </label>
       )}
       {state.status === 'recording' && (
-        <Waveform live analyser={state.analyser} pcm={state.preview} />
+        <Waveform live analyser={state.analyser} preview={state.preview} />
       )}
       {pcm && <Waveform pcm={pcm} />}
       <div className="recorder-controls">

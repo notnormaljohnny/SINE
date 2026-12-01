@@ -1,19 +1,34 @@
 export type Peak = { min: number; max: number };
 export const WAVEFORM_BINS = 250;
 
-// Each bin is tied to a fixed time interval on the five-second axis.
-export function pcmPeaks(samples: Float32Array, totalFrames: number): Peak[] {
-  const peaks: Peak[] = [];
-  for (let bin = 0; bin < WAVEFORM_BINS; bin++) {
-    const start = Math.floor((bin * totalFrames) / WAVEFORM_BINS);
-    const end = Math.min(
-      samples.length,
-      Math.floor(((bin + 1) * totalFrames) / WAVEFORM_BINS),
-    );
-    if (start >= samples.length) break;
-    if (end > start) peaks[bin] = samplePeak(samples.subarray(start, end));
-  }
-  return peaks;
+// A column covers a fixed interval on the five-second sample axis.
+export function createPcmEnvelope(totalFrames: number, columns: number) {
+  const minimum = new Float32Array(columns).fill(Infinity);
+  const maximum = new Float32Array(columns).fill(-Infinity);
+  let frameCount = 0;
+  let filled = 0;
+  let scale = 0.001;
+
+  return {
+    minimum,
+    maximum,
+    get filled() {
+      return filled;
+    },
+    get scale() {
+      return scale;
+    },
+    append(samples: Float32Array, available: number) {
+      for (; frameCount < available; frameCount++) {
+        const column = Math.floor((frameCount * columns) / totalFrames);
+        const value = samples[frameCount];
+        minimum[column] = Math.min(minimum[column], value);
+        maximum[column] = Math.max(maximum[column], value);
+        scale = Math.max(scale, Math.abs(value));
+        filled = column + 1;
+      }
+    },
+  };
 }
 
 export function samplePeak(samples: Float32Array): Peak {

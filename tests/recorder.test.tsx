@@ -88,7 +88,7 @@ const drawing = {
   lineTo: vi.fn(),
   stroke: vi.fn(),
 };
-const raf = vi.fn(() => 123);
+const raf = vi.fn<(callback: FrameRequestCallback) => number>(() => 123);
 const cancelFrame = vi.fn();
 
 class Context {
@@ -216,6 +216,7 @@ describe('modul nahrávání v DOM', () => {
         disconnect = disconnect;
       },
     );
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     await click('Spustit nahrávání');
     expect(addModule).toHaveBeenCalledWith('/pcm-recorder.js');
     expect(input.connect).toHaveBeenCalledTimes(1);
@@ -225,16 +226,37 @@ describe('modul nahrávání v DOM', () => {
     );
     const progress = () => container.querySelector('progress')?.value;
     expect(progress()).toBe(5);
+    expect(container.querySelector('.waveform-axis')?.textContent).toBe(
+      '0 s1 s2 s3 s4 s5 s',
+    );
+    const canvas = container.querySelector('canvas')!;
+    Object.defineProperty(canvas, 'clientWidth', { value: 500 });
+    const frame = () => raf.mock.lastCall?.[0](performance.now());
+    drawing.clearRect.mockClear();
+    drawing.moveTo.mockClear();
     await act(async () =>
       port.onmessage?.({ data: new Float32Array(1000).fill(0.01) }),
     );
+    expect(drawing.clearRect).not.toHaveBeenCalled();
+    frame();
+    expect(drawing.clearRect).toHaveBeenCalledTimes(1);
+    expect(drawing.moveTo.mock.lastCall?.[0]).toBeCloseTo(99.5);
+    frame();
+    expect(drawing.clearRect).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
     expect(progress()).toBe(4);
-    await act(async () =>
-      port.onmessage?.({ data: new Float32Array(2000).fill(-0.02) }),
-    );
+    await act(async () => {
+      port.onmessage?.({ data: new Float32Array(1000).fill(-0.02) });
+      port.onmessage?.({ data: new Float32Array(1000).fill(-0.01) });
+    });
+    frame();
+    expect(drawing.clearRect).toHaveBeenCalledTimes(2);
+    expect(drawing.moveTo.mock.lastCall?.[0]).toBeCloseTo(299.5);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
     expect(progress()).toBe(2);
     await click('Zastavit nahrávání');
     expect(port.postMessage).toHaveBeenCalledWith('stop');
+    expect(cancelFrame).toHaveBeenCalledWith(123);
     await act(async () => port.onmessage?.({ data: 'done' }));
     expect(status()).toBe('Nahrávka je připravena.');
     expect(container.textContent).toContain('Délka3 s');
