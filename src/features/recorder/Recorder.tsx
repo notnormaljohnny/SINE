@@ -49,13 +49,10 @@ export default function Recorder() {
           <progress value={state.remaining} max={MAX_RECORDING_SECONDS} />
         </label>
       )}
-      {state.status === 'recording' &&
-        (state.analyser ? (
-          <Waveform analyser={state.analyser} />
-        ) : (
-          <p>Živý náhled v tomto prohlížeči není dostupný.</p>
-        ))}
-      {pcm && <Waveform samples={pcm.channels[0]} />}
+      {state.status === 'recording' && (
+        <Waveform live analyser={state.analyser} pcm={state.preview} />
+      )}
+      {pcm && <Waveform pcm={pcm} />}
       <div className="recorder-controls">
         <button type="button" onClick={record} disabled={busy}>
           {pcm ? 'Nahrát znovu' : 'Spustit nahrávání'}

@@ -40,7 +40,7 @@ Verze 0.2.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a 
 
 ### Regresní kontrola na macOS
 
-- V prohlížeči na localhostu pořiď alespoň tři automaticky ukončené nahrávky. Střídej ticho, řeč a tlesknutí. Průběh má reagovat na zvuk a po ukončení zobrazit celou nahrávku. Zapiš prohlížeč, verzi a skutečnou délku. Délka má být blízko pěti sekundám a případný opakovaný rozdíl kolem půl sekundy zaznamenej.
+- V prohlížeči na localhostu pořiď alespoň tři automaticky ukončené nahrávky. Střídej ticho, řeč a tlesknutí. Průběh se má postupně vykreslovat na ose 0–5 s, po jedné sekundě zhruba do první pětiny. Ověř, že je ticho blízko středové osy a tichá řeč je viditelná díky automatickému měřítku. Po ukončení má graf vycházet z celé nahrávky. Zapiš prohlížeč, verzi a skutečnou délku. Délka má být blízko pěti sekundám a případný opakovaný rozdíl kolem půl sekundy zaznamenej.
 - Při nastaveném stereo výstupu a vycentrovaném vyvážení macOS si poslechni konec záznamu přes reproduktory i sluchátka podle dostupnosti. Zvuk má zůstat uprostřed. Rozhraní má uvést jeden PCM kanál.
 - Opakuj s ručním zastavením a ověř, že po dokončení končí indikátor mikrofonu. Jakmile nahrávku smažeš, má zmizet i její graf.
 

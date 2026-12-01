@@ -1,27 +1,44 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
+import {
+  amplitudeScale,
+  pcmPeaks,
+  samplePeak,
+  WAVEFORM_BINS,
+  type Peak,
+} from './waveformData';
 
-type WaveformProps =
-  | { analyser: AnalyserNode; samples?: never }
-  | { analyser?: never; samples: Float32Array };
-
-export default function Waveform({ analyser, samples }: WaveformProps) {
+export default function Waveform({
+  live = false,
+  analyser,
+  pcm,
+}: {
+  live?: boolean;
+  analyser?: AnalyserNode;
+  pcm?: PcmSignal;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const peaks = useMemo(
+    () =>
+      pcm
+        ? pcmPeaks(
+            pcm.channels[0],
+            Math.floor(MAX_RECORDING_SECONDS * pcm.sampleRate),
+          )
+        : [],
+    [pcm],
+  );
 
   useEffect(() => {
     const canvas = ref.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
-    const liveData = analyser && new Float32Array(analyser.fftSize);
-    const data = samples ?? liveData;
-    if (!data) return;
-    let frame = 0;
+    const history: (Peak | undefined)[] = [];
+    const data = analyser && new Float32Array(analyser.fftSize);
+    const started = performance.now();
 
-    function draw(
-      canvas: HTMLCanvasElement,
-      context: CanvasRenderingContext2D,
-      data: Float32Array,
-    ) {
-      if (liveData) analyser?.getFloatTimeDomainData(liveData);
+    function draw() {
+      if (!canvas || !context) return;
       const ratio = window.devicePixelRatio || 1;
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
       const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
@@ -31,56 +48,73 @@ export default function Waveform({ analyser, samples }: WaveformProps) {
       context.beginPath();
       context.moveTo(0, height / 2);
       context.lineTo(width, height / 2);
-      context.strokeStyle = '#345360';
+      context.lineWidth = ratio;
+      context.strokeStyle = '#52717b';
       context.stroke();
+
+      const visible = analyser ? history : peaks;
+      const scale = amplitudeScale(visible);
+      const y = (value: number) => height / 2 - (value / scale) * height * 0.44;
       context.beginPath();
       context.strokeStyle = '#8ceadc';
-      context.lineWidth = ratio;
-
-      // Preserve short peaks when several samples fall in one pixel column.
-      const bins = Math.min(width, data.length);
-      const y = (value: number) =>
-        ((1 - Math.max(-1, Math.min(1, value)) * 0.9) * height) / 2;
-      for (let column = 0; column < bins; column++) {
-        const start = Math.floor((column * data.length) / bins);
-        const end = Math.floor(((column + 1) * data.length) / bins);
-        let low = data[start];
-        let high = low;
-        for (let index = start + 1; index < end; index++) {
-          low = Math.min(low, data[index]);
-          high = Math.max(high, data[index]);
-        }
-        const x = (column * (width - 1)) / Math.max(1, bins - 1);
-        if (column === 0) context.moveTo(x, y(low));
-        else context.lineTo(x, y(low));
-        context.lineTo(x, y(high));
-      }
+      context.lineWidth = Math.max(ratio, width / WAVEFORM_BINS);
+      visible.forEach((peak, index) => {
+        if (!peak) return;
+        const x = ((index + 0.5) * width) / WAVEFORM_BINS;
+        context.moveTo(x, y(peak.min));
+        context.lineTo(x, Math.min(height, Math.max(y(peak.max), 0)));
+        if (peak.min === peak.max) context.lineTo(x + 1, y(peak.max));
+      });
       context.stroke();
     }
 
-    const render = () => draw(canvas, context, data);
-    if (analyser) {
-      const animate = () => {
-        render();
-        frame = requestAnimationFrame(animate);
-      };
-      animate();
-      return () => cancelAnimationFrame(frame);
+    let frame = 0;
+    function animate() {
+      if (!analyser || !data) return;
+      analyser.getFloatTimeDomainData(data);
+      const elapsed = (performance.now() - started) / 1000;
+      const index = Math.min(
+        WAVEFORM_BINS - 1,
+        Math.floor((elapsed / MAX_RECORDING_SECONDS) * WAVEFORM_BINS),
+      );
+      const peak = samplePeak(data);
+      const previous = history[index];
+      history[index] = previous
+        ? {
+            min: Math.min(previous.min, peak.min),
+            max: Math.max(previous.max, peak.max),
+          }
+        : peak;
+      draw();
+      frame = requestAnimationFrame(animate);
     }
 
-    render();
-    const observer = new ResizeObserver(render);
+    if (analyser) animate();
+    else draw();
+    const observer = new ResizeObserver(draw);
     observer.observe(canvas);
-    return () => observer.disconnect();
-  }, [analyser, samples]);
+    return () => {
+      if (analyser) cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [analyser, peaks]);
 
-  const caption = analyser
-    ? 'Živý průběh · krátké časové okno'
-    : 'Časový průběh celé nahrávky';
   return (
     <figure className="waveform">
-      <figcaption>{caption}</figcaption>
+      <figcaption>
+        {live
+          ? analyser
+            ? 'Živý náhled z analyzéru'
+            : 'Živý průběh zachycených vzorků'
+          : 'Časový průběh celé nahrávky'}{' '}
+        · automatické měřítko amplitudy
+      </figcaption>
       <canvas ref={ref} aria-hidden="true" />
+      <div className="waveform-axis" aria-label="Čas od 0 do 5 sekund">
+        {Array.from({ length: 6 }, (_, index) => (
+          <span key={index}>{index} s</span>
+        ))}
+      </div>
     </figure>
   );
 }

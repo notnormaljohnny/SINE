@@ -181,6 +181,74 @@ describe('modul nahrávání v DOM', () => {
     vi.restoreAllMocks();
   });
 
+  it('vykreslí skutečné PCM bloky, dokončí přímý záznam a uvolní prostředky', async () => {
+    const port = {
+      onmessage: null as
+        ((event: { data: Float32Array | 'done' }) => void) | null,
+      close: vi.fn(),
+      postMessage: vi.fn(),
+    };
+    const closeContext = vi.fn().mockResolvedValue(undefined);
+    const input = { connect: vi.fn(), disconnect: vi.fn() };
+    const output = {};
+    const connect = vi.fn();
+    const disconnect = vi.fn();
+    const addModule = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        state = 'running';
+        sampleRate = 1000;
+        destination = output;
+        audioWorklet = { addModule };
+        resume = vi.fn().mockResolvedValue(undefined);
+        close = closeContext;
+        createMediaStreamSource() {
+          return input;
+        }
+      },
+    );
+    vi.stubGlobal(
+      'AudioWorkletNode',
+      class {
+        port = port;
+        connect = connect;
+        disconnect = disconnect;
+      },
+    );
+    await click('Spustit nahrávání');
+    expect(addModule).toHaveBeenCalledWith('/pcm-recorder.js');
+    expect(input.connect).toHaveBeenCalledTimes(1);
+    expect(connect).toHaveBeenCalledWith(output);
+    expect(container.querySelector('figcaption')?.textContent).toMatch(
+      /Živý průběh zachycených vzorků/,
+    );
+    const progress = () => container.querySelector('progress')?.value;
+    expect(progress()).toBe(5);
+    await act(async () =>
+      port.onmessage?.({ data: new Float32Array(1000).fill(0.01) }),
+    );
+    expect(progress()).toBe(4);
+    await act(async () =>
+      port.onmessage?.({ data: new Float32Array(2000).fill(-0.02) }),
+    );
+    expect(progress()).toBe(2);
+    await click('Zastavit nahrávání');
+    expect(port.postMessage).toHaveBeenCalledWith('stop');
+    await act(async () => port.onmessage?.({ data: 'done' }));
+    expect(status()).toBe('Nahrávka je připravena.');
+    expect(container.textContent).toContain('Délka3 s');
+    expect(container.querySelector('figcaption')?.textContent).toMatch(
+      /celé nahrávky.*automatické měřítko/,
+    );
+    expect(decode).not.toHaveBeenCalled();
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(input.disconnect).toHaveBeenCalledTimes(1);
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(port.close).toHaveBeenCalledTimes(1);
+    expect(closeContext).toHaveBeenCalledTimes(1);
+  });
+
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {
     let permit!: (stream: unknown) => void;
     getUserMedia.mockImplementation(
@@ -256,7 +324,7 @@ describe('modul nahrávání v DOM', () => {
       RecorderApi.current.dispatchEvent(new Event('start')),
     );
     expect(container.querySelector('figcaption')?.textContent).toMatch(
-      /krátké časové okno/,
+      /Živý náhled z analyzéru/,
     );
     expect(liveSource.connect).toHaveBeenCalledExactlyOnceWith(analyser);
     expect(analyser.getFloatTimeDomainData).toHaveBeenCalled();

@@ -1,0 +1,88 @@
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { expect, it } from 'vitest';
+import { monoPcm } from '../src/dsp/pcm';
+import {
+  amplitudeScale,
+  pcmPeaks,
+} from '../src/features/recorder/waveformData';
+
+type Processor = {
+  process(inputs: Float32Array[][]): boolean;
+  port: { onmessage: () => void };
+};
+
+function worklet(limit: number, batchSize: number) {
+  const messages: (Float32Array | 'done')[] = [];
+  let ProcessorClass!: new (options: {
+    processorOptions: { limit: number; batchSize: number };
+  }) => Processor;
+  runInNewContext(
+    readFileSync(new URL('../public/pcm-recorder.js', import.meta.url), 'utf8'),
+    {
+      AudioWorkletProcessor: class {
+        port = {
+          postMessage: (data: Float32Array | 'done') => messages.push(data),
+        };
+      },
+      registerProcessor: (name: string, processor: typeof ProcessorClass) => {
+        expect(name).toBe('sine-pcm-recorder');
+        ProcessorClass = processor;
+      },
+    },
+  );
+  const processor = new ProcessorClass({
+    processorOptions: { limit, batchSize },
+  });
+  return { processor, messages };
+}
+
+it('počítá pouze skutečné snímky a skončí přesně po pěti sekundách PCM', () => {
+  const rate = 32000;
+  const { processor, messages } = worklet(5 * rate, 1700);
+  expect(processor.process([[]])).toBe(true);
+  const a = new Float32Array(137).fill(0.25);
+  const b = new Float32Array(137).fill(-0.5);
+  for (let frame = 0; frame < 5 * rate; frame += a.length) {
+    expect(processor.process([[a, b]])).toBe(frame + a.length < 5 * rate);
+  }
+  expect(messages.at(-1)).toBe('done');
+  const chunks = messages.filter((value) => value !== 'done');
+  expect(chunks.reduce((total, chunk) => total + chunk.length, 0)).toBe(
+    5 * rate,
+  );
+  expect(chunks.at(-1)?.at(-1)).toBe(-0.125);
+  expect(monoPcm(new Float32Array(5 * rate), rate).duration).toBe(5);
+  expect(() => monoPcm(new Float32Array(5 * rate + 1), rate)).toThrow();
+});
+
+it('ruční stop předá poslední neúplný blok bez doplnění ticha', () => {
+  const { processor, messages } = worklet(100, 8);
+  processor.process([[Float32Array.of(0.1, 0.2, 0.3)]]);
+  processor.port.onmessage();
+  expect(
+    messages.map((data) => (data === 'done' ? data : Array.from(data))),
+  ).toEqual([Array.from(Float32Array.of(0.1, 0.2, 0.3)), 'done']);
+  expect(processor.process([[Float32Array.of(0.5)]])).toBe(false);
+  expect(monoPcm(Float32Array.of(0.1, 0.2, 0.3), 10).duration).toBe(0.3);
+});
+
+it('mapuje PCM na postupně vyplňovanou časovou osu a zachovává špičky', () => {
+  const input = new Float32Array(500);
+  input.set([0.01, -0.02], 8);
+  input[298] = 0.04;
+  expect(pcmPeaks(input.subarray(0, 100), 500)).toHaveLength(50);
+  expect(pcmPeaks(input.subarray(0, 300), 500)).toHaveLength(150);
+  const final = pcmPeaks(input, 500);
+  expect(final).toHaveLength(250);
+  expect(final[4]).toEqual({ min: input[9], max: input[8] });
+  expect(final[149].max).toBe(input[298]);
+  expect(amplitudeScale(final)).toBe(input[298]);
+});
+
+it('použije kladné spodní měřítko pro ticho i velmi slabý šum', () => {
+  expect(amplitudeScale([])).toBe(0.001);
+  expect(amplitudeScale([{ min: 0, max: 0 }])).toBe(0.001);
+  expect(amplitudeScale([{ min: -0.00001, max: 0.00001 }])).toBe(0.001);
+  expect(amplitudeScale([{ min: -0.012, max: 0.005 }])).toBe(0.012);
+});

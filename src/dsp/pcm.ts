@@ -41,12 +41,26 @@ export function microphonePcm(buffer: AudioBuffer): PcmSignal {
     }
   }
 
+  return monoPcm(mono, sampleRate);
+}
+
+export function monoPcm(samples: Float32Array, sampleRate: number): PcmSignal {
+  const frameCount = samples.length;
+  if (
+    !Number.isFinite(sampleRate) ||
+    sampleRate <= 0 ||
+    !frameCount ||
+    frameCount > Math.floor(MAX_RECORDING_SECONDS * sampleRate) ||
+    !samples.every(Number.isFinite)
+  ) {
+    throw new Error('Záznam neobsahuje platné zvukové vzorky.');
+  }
   return {
     sampleRate,
     channelCount: 1,
     frameCount,
     duration: frameCount / sampleRate,
-    channels: [mono],
+    channels: [samples],
     source: 'microphone',
   };
 }

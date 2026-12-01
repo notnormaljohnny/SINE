@@ -32,13 +32,13 @@ function accessError(error: unknown): Error {
   );
 }
 
-export async function openMicrophone(signal: AbortSignal) {
+export async function openMicrophone(signal: AbortSignal, directPcm = false) {
   if (!globalThis.isSecureContext) {
     throw new Error('Mikrofon vyžaduje HTTPS nebo místní adresu localhost.');
   }
   if (
     !navigator.mediaDevices?.getUserMedia ||
-    typeof MediaRecorder !== 'function' ||
+    (!directPcm && typeof MediaRecorder !== 'function') ||
     typeof AudioContext !== 'function'
   ) {
     throw new Error(

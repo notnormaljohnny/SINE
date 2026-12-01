@@ -151,3 +151,11 @@ h1 {
   margin-bottom: 0.4rem;
   color: #bacbd0;
 }
+
+.waveform-axis {
+  display: flex;
+  justify-content: space-between;
+  color: #bacbd0;
+  font-size: 0.875rem;
+  margin-top: 0.3rem;
+}

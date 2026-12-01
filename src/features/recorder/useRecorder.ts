@@ -5,12 +5,18 @@ import {
   openMicrophone,
 } from '../../audio/microphone';
 import { createLiveWaveform } from '../../audio/liveWaveform';
+import { preparePcmCapture } from '../../audio/pcmCapture';
 import { playPcm } from '../../audio/playback';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
 
 type RecorderState =
   | { status: 'idle' | 'requesting-permission' | 'processing' }
-  | { status: 'recording'; remaining: number; analyser?: AnalyserNode }
+  | {
+      status: 'recording';
+      remaining: number;
+      analyser?: AnalyserNode;
+      preview?: PcmSignal;
+    }
   | { status: 'ready' | 'playing'; pcm: PcmSignal }
   | { status: 'error'; message: string; pcm?: PcmSignal };
 
@@ -42,16 +48,42 @@ export function useRecorder() {
       clearInterval(clock);
     }
 
-    const live = createLiveWaveform();
+    let direct: ReturnType<typeof preparePcmCapture>;
+    let live: ReturnType<typeof createLiveWaveform>;
     function cleanup() {
       clearTimers();
       live?.close();
+      direct?.close();
     }
 
     signal.addEventListener('abort', cleanup, { once: true });
 
     try {
-      const stream = await openMicrophone(signal);
+      direct = preparePcmCapture();
+      if (!direct) live = createLiveWaveform();
+      const stream = await openMicrophone(signal, !!direct);
+      if (direct) {
+        let stopping = false;
+        const capture = direct.capture(stream, signal, (preview) => {
+          if (!stopping) {
+            setState({
+              status: 'recording',
+              remaining: MAX_RECORDING_SECONDS - preview.duration,
+              preview,
+            });
+          }
+        });
+        stopCapture.current = () => {
+          stopping = true;
+          stopCapture.current = null;
+          setState({ status: 'processing' });
+          capture.stop();
+        };
+        setState({ status: 'recording', remaining: MAX_RECORDING_SECONDS });
+        const pcm = await capture.result;
+        if (!signal.aborted) setState({ status: 'ready', pcm });
+        return;
+      }
       const capture = captureMicrophone(stream, signal, () => {
         const started = performance.now();
         const duration = MAX_RECORDING_SECONDS * 1000;
