@@ -1,0 +1,84 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #eaf3f3;
+  background: #0c151c;
+  color-scheme: dark;
+  line-height: 1.55;
+}
+
+body {
+  margin: 0;
+}
+
+.shell {
+  width: min(72rem, calc(100% - 2rem));
+  margin-inline: auto;
+  padding-block: clamp(2rem, 7vw, 6rem);
+}
+
+.intro {
+  padding: clamp(1.25rem, 5vw, 4rem);
+  border: 1px solid #345360;
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(ellipse at 90% 0%, #184449, transparent 75%), #101f2a;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: clamp(3.75rem, 12vw, 8rem);
+  letter-spacing: -0.07em;
+  line-height: 1;
+  margin-block: 0.22em 0.12em;
+}
+
+.subtitle {
+  font-size: clamp(1.3rem, 4vw, 2rem);
+  font-weight: 650;
+}
+
+.description {
+  max-width: 55ch;
+  margin-top: 0.75rem;
+}
+
+.description,
+.module > p:last-child {
+  color: #bacbd0;
+}
+
+.version,
+.status {
+  color: #8ceadc;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.overview {
+  margin-top: clamp(2rem, 5vw, 3.5rem);
+}
+
+.modules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.module {
+  padding: 1.25rem;
+  border: 1px solid #345360;
+  border-radius: 0.875rem;
+  background: #101f2a;
+}
+
+.module h3 {
+  margin-block: 0.4rem 0.2rem;
+}
