@@ -22,7 +22,7 @@ Rozhraní DSP musí uvádět jednotky a vzorkovací frekvenci. Testuj známé si
 
 ## Záznam mikrofonu a graf
 
-Kliknutí zahájí aktivaci Web Audio a žádost pouze o mikrofon. Mono je preference vstupu. `AbortController` řídí zrušení a pozdě získaný stream se uvolní.
+Kliknutí zahájí aktivaci Web Audio a žádost pouze o mikrofon. Mono je preference vstupu. U voleb AGC, potlačení šumu a ozvěny, které prohlížeč zná, aplikace nejprve požaduje vypnutí pomocí `exact: false`. Pokud zařízení těmto omezením nevyhoví, opakuje žádost s `ideal: false`. Nastavení viditelná pro web nezaručují vypnutí zpracování v systému či zařízení. `AbortController` řídí zrušení a pozdě získaný stream se uvolní.
 
 Hlavní cesta používá `AudioWorklet`. Procesor čte PCM bloky z mikrofonního uzlu, průměruje dostupné kanály a zastaví sběr po `floor(5 × sampleRate)` skutečně přijatých vzorcích nebo po ručním zastavení. Poslední rozpracovaný blok odešle před dokončením. Výstupní audio uzel má tichý výstup a spojení s destinací pouze udržuje graf aktivní. PCM používá skutečnou frekvenci audio kontextu, nikoli požadovanou frekvenci zařízení. Délka je počet vzorků dělený touto frekvencí. Čekání na start ani mezery, kdy procesor nedostane vstupní data, nevytvářejí doplněné vzorky.
 

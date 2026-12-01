@@ -12,11 +12,34 @@ function release(stream: MediaStream) {
   for (const track of stream.getTracks()) track.stop();
 }
 
+const processingOptions = [
+  'autoGainControl',
+  'noiseSuppression',
+  'echoCancellation',
+] as const;
+
+function errorName(error: unknown) {
+  return error && typeof error === 'object' && 'name' in error
+    ? error.name
+    : undefined;
+}
+
+function microphoneConstraints(
+  supported: MediaTrackSupportedConstraints | undefined,
+  strict: boolean,
+): MediaTrackConstraints {
+  const constraints: MediaTrackConstraints = { channelCount: { ideal: 1 } };
+  for (const option of processingOptions) {
+    if (!supported || supported[option]) {
+      constraints[option] =
+        strict && supported ? { exact: false } : { ideal: false };
+    }
+  }
+  return constraints;
+}
+
 function accessError(error: unknown): Error {
-  const name =
-    error && typeof error === 'object' && 'name' in error
-      ? error.name
-      : undefined;
+  const name = errorName(error);
   if (name === 'NotAllowedError' || name === 'SecurityError') {
     return new Error(
       'Přístup k mikrofonu byl zamítnut. Povolte jej v nastavení webu a zkuste znovu.',
@@ -55,15 +78,26 @@ export async function openMicrophone(signal: AbortSignal, directPcm = false) {
   let stream: MediaStream;
   requestingMicrophone = true;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: { ideal: 1 },
-        echoCancellation: { ideal: false },
-        noiseSuppression: { ideal: false },
-        autoGainControl: { ideal: false },
-      },
-      video: false,
-    });
+    const devices = navigator.mediaDevices;
+    const supported = devices.getSupportedConstraints?.();
+    try {
+      stream = await devices.getUserMedia({
+        audio: microphoneConstraints(supported, true),
+        video: false,
+      });
+    } catch (error) {
+      // Preserve recording if a recognized setting cannot be disabled on this input.
+      if (
+        errorName(error) !== 'OverconstrainedError' ||
+        !processingOptions.some((option) => supported?.[option])
+      )
+        throw error;
+      signal.throwIfAborted();
+      stream = await devices.getUserMedia({
+        audio: microphoneConstraints(supported, false),
+        video: false,
+      });
+    }
   } catch (error) {
     throw accessError(error);
   } finally {
