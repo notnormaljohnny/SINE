@@ -159,3 +159,28 @@ h1 {
   font-size: 0.875rem;
   margin-top: 0.3rem;
 }
+
+.spectrum {
+  margin-block: 1.5rem;
+}
+
+.spectrum p {
+  margin-block: 0.5rem;
+  max-width: 65ch;
+}
+
+.spectrum-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.spectrum-marks {
+  display: flex;
+  height: clamp(7rem, 24vw, 11rem);
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  color: #bacbd0;
+  font-size: 0.875rem;
+}

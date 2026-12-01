@@ -29,6 +29,8 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 Verze 0.2.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a zůstává v paměti prohlížeče.
 
+Po dokončení záznamu se pod časovým grafem zobrazí frekvenční spektrum až do 5000 Hz nebo do Nyquistovy frekvence, pokud je nižší. FFT používá až 4096 mono vzorků ze středu záznamu a Hannovo okno. Výška špiček se zobrazuje v procentech maxima daného pásma. Krátký záznam má menší frekvenční rozlišovací schopnost i po doplnění nul pro FFT.
+
 ## Ruční ověření nahrávání
 
 1. Na localhostu nebo přes HTTPS otevři modul **Nahrávání mikrofonem**. Ověř, že prohlížeč vyžádá oprávnění až po kliknutí na **Spustit nahrávání**.

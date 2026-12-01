@@ -376,6 +376,25 @@ describe('modul nahrávání v DOM', () => {
     },
   );
 
+  it('zobrazí spektrum až pro hotové PCM a odstraní je spolu s nahrávkou', async () => {
+    await click('Spustit nahrávání');
+    expect(container.querySelector('#spectrum-title')).toBeNull();
+    await click('Zastavit nahrávání');
+    expect(container.querySelector('#spectrum-title')?.textContent).toBe(
+      'Frekvenční spektrum',
+    );
+    expect(container.querySelectorAll('canvas')).toHaveLength(2);
+    expect(
+      container.querySelector('.spectrum figcaption')?.textContent,
+    ).toMatch(/Střed nahrávky.*4\s096 skutečných vzorků/);
+    await click('Přehrát nahrávku');
+    expect(node.start).toHaveBeenCalledOnce();
+    expect(container.querySelector('#spectrum-title')).not.toBeNull();
+    await click('Smazat nahrávku');
+    expect(container.querySelector('#spectrum-title')).toBeNull();
+    expect(container.querySelectorAll('canvas')).toHaveLength(0);
+  });
+
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {
     let permit!: (stream: unknown) => void;
     getUserMedia.mockImplementation(

@@ -1,4 +1,5 @@
 import { MAX_RECORDING_SECONDS } from '../../dsp/pcm';
+import Spectrum from '../analyzer/Spectrum';
 import Waveform from './Waveform';
 import { useRecorder } from './useRecorder';
 
@@ -59,7 +60,12 @@ export default function Recorder() {
             Živý náhled není dostupný. Po dokončení se zobrazí průběh nahrávky.
           </p>
         ))}
-      {pcm && <Waveform pcm={pcm} />}
+      {pcm && (
+        <>
+          <Waveform pcm={pcm} />
+          <Spectrum pcm={pcm} />
+        </>
+      )}
       <div className="recorder-controls">
         <button type="button" onClick={record} disabled={busy}>
           {pcm ? 'Nahrát znovu' : 'Spustit nahrávání'}
