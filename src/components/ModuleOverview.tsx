@@ -1,7 +1,8 @@
 const modules = [
   {
-    title: 'Nahrávání a import',
-    description: 'Záznam z mikrofonu a načtení zvukových souborů.',
+    title: 'Nahrávání mikrofonem',
+    href: '#recorder',
+    description: 'Záznam z mikrofonu a přehrávání zvuku. Import je plánován.',
   },
   {
     title: 'Analýza signálu',
@@ -26,10 +27,10 @@ export default function ModuleOverview() {
     <section className="overview" aria-labelledby="modules-title">
       <h2 id="modules-title">Výukové moduly</h2>
       <ul className="modules" role="list">
-        {modules.map(({ title, description }) => (
+        {modules.map(({ title, description, href }) => (
           <li className="module" key={title}>
-            <p className="status">Plánováno</p>
-            <h3>{title}</h3>
+            {!href && <p className="status">Plánováno</p>}
+            <h3>{href ? <a href={href}>{title}</a> : title}</h3>
             <p>{description}</p>
           </li>
         ))}

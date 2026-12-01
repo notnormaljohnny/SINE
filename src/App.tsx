@@ -1,5 +1,6 @@
 import { version } from '../package.json';
 import ModuleOverview from './components/ModuleOverview';
+import Recorder from './features/recorder/Recorder';
 
 export default function App() {
   return (
@@ -15,6 +16,7 @@ export default function App() {
         </p>
       </header>
       <ModuleOverview />
+      <Recorder />
     </main>
   );
 }
