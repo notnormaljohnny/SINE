@@ -10,8 +10,8 @@
 
 ## SINE-002
 
-1. **MediaRecorder a následné dekódování.** Standardní prohlížečová API obsluhují záznam a přehrávání. Prohlížeč detekuje dostupný formát a případné chyby dekódování se propíší do UI.
-2. **Samostatné kanály a limit podle vzorků.** Časovač ukončuje sběr a dekódovaný buffer stanoví frekvenci i skutečný počet vzorků. Uložený PCM signál má nejvýše pět sekund.
+1. **Přímý mono PCM přes AudioWorklet.** AudioWorklet je hlavní cesta a předává skutečné vzorky. Odpočet vychází z jejich počtu a automatické ukončení nastane při dosažení pěti sekund.
+2. **MediaRecorder jako náhradní cesta.** Použije se při nedostupnosti AudioWorkletu nebo selhání jeho inicializace před připojením zdroje. Enkódovaný záznam se dekóduje na mono PCM s limitem pěti sekund. Výsledný graf vychází z PCM.
 3. **Prostředky vázané na operaci.** Zrušení invaliduje nedokončené operace a uvolňuje získaný mikrofon nebo přehrávač. Výsledek žije v paměti modulu.
 4. **Integrační testy v jsdom.** Vitest vykresluje skutečný React modul a testuje kliknutí i změny stavu s náhradami pro audio API. Fyzický mikrofon a kodeky vyžadují ruční ověření.
 

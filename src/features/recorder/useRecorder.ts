@@ -5,12 +5,16 @@ import {
   openMicrophone,
 } from '../../audio/microphone';
 import { createLiveWaveform } from '../../audio/liveWaveform';
-import { preparePcmCapture, type PcmPreview } from '../../audio/pcmCapture';
+import {
+  PcmInitializationError,
+  preparePcmCapture,
+  type PcmPreview,
+} from '../../audio/pcmCapture';
 import { playPcm } from '../../audio/playback';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
 
 type RecorderState =
-  | { status: 'idle' | 'requesting-permission' | 'processing' }
+  | { status: 'idle' | 'requesting-permission' | 'initializing' | 'processing' }
   | {
       status: 'recording';
       remaining: number;
@@ -50,8 +54,11 @@ export function useRecorder() {
 
     let direct: ReturnType<typeof preparePcmCapture>;
     let live: ReturnType<typeof createLiveWaveform>;
+    let ownedStream: MediaStream | undefined;
     function cleanup() {
       clearTimers();
+      for (const track of ownedStream?.getTracks() ?? []) track.stop();
+      ownedStream = undefined;
       live?.close();
       direct?.close();
     }
@@ -62,31 +69,52 @@ export function useRecorder() {
       direct = preparePcmCapture();
       if (!direct) live = createLiveWaveform();
       const stream = await openMicrophone(signal, !!direct);
+      ownedStream = stream;
+      signal.throwIfAborted();
+      setState({ status: 'initializing' });
+
       if (direct) {
-        const capture = direct.capture(stream, signal);
-        const { preview } = capture;
-        const updateClock = () =>
-          setState({
-            status: 'recording',
-            remaining: Math.max(
-              0,
-              MAX_RECORDING_SECONDS -
-                Math.floor((preview.frameCount * 10) / preview.sampleRate) / 10,
-            ),
-            preview,
-          });
-        stopCapture.current = () => {
-          stopCapture.current = null;
-          clearTimers();
-          setState({ status: 'processing' });
-          capture.stop();
-        };
-        updateClock();
-        clock = setInterval(updateClock, 100);
-        const pcm = await capture.result;
-        if (!signal.aborted) setState({ status: 'ready', pcm });
-        return;
+        const capture = direct.capture(stream, signal, (preview) => {
+          const updateClock = () =>
+            setState({
+              status: 'recording',
+              remaining: Math.max(
+                0,
+                MAX_RECORDING_SECONDS -
+                  Math.floor((preview.frameCount * 10) / preview.sampleRate) /
+                    10,
+              ),
+              preview,
+            });
+          stopCapture.current = () => {
+            stopCapture.current = null;
+            clearTimers();
+            setState({ status: 'processing' });
+            capture.stop();
+          };
+          updateClock();
+          clock = setInterval(updateClock, 100);
+        });
+        try {
+          const pcm = await capture.result;
+          if (!signal.aborted) setState({ status: 'ready', pcm });
+          return;
+        } catch (error) {
+          if (!(error instanceof PcmInitializationError) || signal.aborted)
+            throw error;
+          await direct.close();
+          signal.throwIfAborted();
+          if (typeof MediaRecorder !== 'function') {
+            throw new Error(
+              'Přímý záznam zvuku se nepodařilo spustit a prohlížeč nepodporuje MediaRecorder. Zkuste jiný prohlížeč.',
+              { cause: error },
+            );
+          }
+          live = createLiveWaveform();
+        }
       }
+      // MediaRecorder owns the stream from here, including on setup failure.
+      ownedStream = undefined;
       const capture = captureMicrophone(stream, signal, () => {
         const started = performance.now();
         const duration = MAX_RECORDING_SECONDS * 1000;

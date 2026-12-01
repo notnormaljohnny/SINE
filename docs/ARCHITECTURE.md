@@ -1,6 +1,6 @@
 # Architektura SINE
 
-Vstupní bod `src/main.tsx` připojí React k dokumentu. `App.tsx` skládá úvodní stránku a přehled plánovaných modulů. Verze se čte z `package.json`.
+Vstupní bod `src/main.tsx` připojí React k dokumentu. `App.tsx` skládá úvodní stránku s odkazem na funkční modul nahrávání. Verze se čte z `package.json`.
 
 ## Hranice modulů
 
@@ -28,7 +28,7 @@ Hlavní cesta používá `AudioWorklet`. Procesor čte PCM bloky z mikrofonního
 
 Při chybě nebo odpojení zařízení se záznam ukončí s chybou. Dokončení i zrušení odpojí uzly, zavře port a audio kontext a uvolní mikrofonní stopy. Přehrávač načítá původní mono PCM bez úpravy hlasitosti.
 
-Pro prohlížeče bez AudioWorkletu zůstává MediaRecorder. Časovač běží od jeho události `start`, poslední blok se zpracuje před uvolněním stop a dekódování poskytne skutečné PCM. Kodek, případné převzorkování a odlišné časování prohlížeče mohou ovlivnit délku. Test na MacBooku ukázal 4,3–4,7 s po uplynutí časovače. Bez časové stopy prohlížeče a původního zakódovaného záznamu nelze určit, zda tato odchylka vznikala při náběhu vstupu, kódování nebo dekódování. Přímý sběr odstraňuje rozdíl mezi časovačem a počtem přijatých vzorků i závislost na kodeku.
+MediaRecorder je náhradní cesta, pokud AudioWorklet chybí nebo jeho inicializace selže před připojením mikrofonního zdroje. UI zobrazí přípravu až do prvního PCM bloku nebo události `start` MediaRecorderu. Zrušení během přípravy uvolní vstup a audio kontext. Časovač běží od jeho události `start`, poslední blok se zpracuje před uvolněním stop a dekódování poskytne skutečné PCM. Kodek, případné převzorkování a odlišné časování prohlížeče mohou ovlivnit délku. Test na MacBooku ukázal 4,3–4,7 s po uplynutí časovače. Bez časové stopy prohlížeče a původního zakódovaného záznamu nelze určit, zda tato odchylka vznikala při náběhu vstupu, kódování nebo dekódování. Přímý sběr odstraňuje rozdíl mezi časovačem a počtem přijatých vzorků i závislost na kodeku.
 
 AudioWorklet předává PCM po blocích přibližně 10 ms a hlavní vlákno je připojuje do jednoho předem alokovaného bufferu. Počet přijatých vzorků určuje polohu grafu i odpočet. Canvas kontroluje nové vzorky přes `requestAnimationFrame` a při změně dopočítá pouze nové minimum a maximum pro každý sloupec v rozlišení Canvasu. Při změně rozměrů znovu agreguje dosavadní data. Když se snímek opozdí, další snímek zpracuje celý dosud nevykreslený úsek. Odpočet se aktualizuje nezávisle po desetinách sekundy.
 

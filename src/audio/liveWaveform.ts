@@ -23,6 +23,10 @@ export function createLiveWaveform() {
   return {
     connect(stream: MediaStream) {
       try {
+        if (context.state !== 'running') {
+          close();
+          return;
+        }
         source = context.createMediaStreamSource(stream);
         analyser = context.createAnalyser();
         analyser.fftSize = 1024;

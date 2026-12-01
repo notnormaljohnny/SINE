@@ -5,6 +5,7 @@ import { useRecorder } from './useRecorder';
 const statusText = {
   idle: 'Připraveno k nahrávání.',
   'requesting-permission': 'Čeká se na oprávnění k mikrofonu.',
+  initializing: 'Připravuji mikrofon.',
   recording: 'Probíhá nahrávání.',
   processing: 'Zpracovává se záznam.',
   ready: 'Nahrávka je připravena.',
@@ -20,6 +21,7 @@ export default function Recorder() {
   const pcm = 'pcm' in state ? state.pcm : undefined;
   const busy = [
     'requesting-permission',
+    'initializing',
     'recording',
     'processing',
     'playing',
@@ -49,9 +51,14 @@ export default function Recorder() {
           <progress value={state.remaining} max={MAX_RECORDING_SECONDS} />
         </label>
       )}
-      {state.status === 'recording' && (
-        <Waveform live analyser={state.analyser} preview={state.preview} />
-      )}
+      {state.status === 'recording' &&
+        (state.analyser || state.preview ? (
+          <Waveform live analyser={state.analyser} preview={state.preview} />
+        ) : (
+          <p>
+            Živý náhled není dostupný. Po dokončení se zobrazí průběh nahrávky.
+          </p>
+        ))}
       {pcm && <Waveform pcm={pcm} />}
       <div className="recorder-controls">
         <button type="button" onClick={record} disabled={busy}>
@@ -63,6 +70,7 @@ export default function Recorder() {
           </button>
         )}
         {(state.status === 'requesting-permission' ||
+          state.status === 'initializing' ||
           state.status === 'processing') && (
           <button type="button" onClick={reset}>
             Zrušit

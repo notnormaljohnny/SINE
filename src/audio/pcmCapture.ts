@@ -6,6 +6,12 @@ export interface PcmPreview {
   readonly frameCount: number;
 }
 
+export class PcmInitializationError extends Error {
+  constructor(cause?: unknown) {
+    super('Přímý záznam zvuku se nepodařilo spustit.', { cause });
+  }
+}
+
 export function preparePcmCapture() {
   if (
     typeof AudioWorkletNode !== 'function' ||
@@ -22,14 +28,17 @@ export function preparePcmCapture() {
     () => true,
     () => false,
   );
-  let closed = false;
+  let closing: Promise<void> | undefined;
   function close() {
-    if (closed) return;
-    closed = true;
-    void context.close().catch(() => undefined);
+    closing ??= context.close().catch(() => undefined);
+    return closing;
   }
 
-  function capture(stream: MediaStream, signal: AbortSignal) {
+  function capture(
+    stream: MediaStream,
+    signal: AbortSignal,
+    onStart: (preview: PcmPreview) => void,
+  ) {
     const tracks = stream.getTracks();
     const sampleRate = context.sampleRate;
     const limit = Math.floor(MAX_RECORDING_SECONDS * sampleRate);
@@ -45,7 +54,7 @@ export function preparePcmCapture() {
     let input: MediaStreamAudioSourceNode | undefined;
     let node: AudioWorkletNode | undefined;
     let watchdog: ReturnType<typeof setTimeout>;
-    let stopRequested = false;
+    let connected = false;
     let cleanupListeners = () => {};
     const result = new Promise<PcmSignal>((resolve, reject) => {
       const fail = () =>
@@ -57,7 +66,10 @@ export function preparePcmCapture() {
 
       function timeout() {
         clearTimeout(watchdog);
-        watchdog = setTimeout(fail, 4000);
+        watchdog = setTimeout(
+          () => (connected ? fail() : reject(new PcmInitializationError())),
+          4000,
+        );
       }
 
       function abort() {
@@ -70,15 +82,10 @@ export function preparePcmCapture() {
 
       async function start() {
         signal.throwIfAborted();
-        if (
-          !tracks.length ||
-          tracks.some((track) => track.readyState === 'ended')
-        )
-          throw new Error();
         await context.audioWorklet.addModule(
           `${import.meta.env.BASE_URL}pcm-recorder.js`,
         );
-        if (!(await resumed) || context.state !== 'running' || closed)
+        if (!(await resumed) || context.state !== 'running' || closing)
           throw new Error();
         signal.throwIfAborted();
 
@@ -99,22 +106,33 @@ export function preparePcmCapture() {
             }
             if (
               !(data instanceof Float32Array) ||
+              data.length === 0 ||
               used + data.length > limit ||
               !data.every(Number.isFinite)
             )
               throw new Error();
+            const first = used === 0;
             samples.set(data, used);
             used += data.length;
+            if (first) onStart(preview);
           } catch {
             fail();
           }
         };
-        input.connect(node);
-        if (stopRequested) node.port.postMessage('stop');
         node.connect(context.destination);
+        input.connect(node);
+        connected = true;
       }
 
-      void start().catch(fail);
+      if (
+        !tracks.length ||
+        tracks.some((track) => track.readyState === 'ended')
+      )
+        fail();
+      else
+        void start().catch((error) =>
+          reject(new PcmInitializationError(error)),
+        );
       cleanupListeners = () => {
         signal.removeEventListener('abort', abort);
         for (const track of tracks) track.removeEventListener('ended', fail);
@@ -122,10 +140,8 @@ export function preparePcmCapture() {
     });
 
     return {
-      preview,
       stop: () => {
-        stopRequested = true;
-        node?.port.postMessage('stop');
+        if (used > 0) node?.port.postMessage('stop');
       },
       result: result.finally(() => {
         clearTimeout(watchdog);
@@ -137,8 +153,7 @@ export function preparePcmCapture() {
           node.disconnect();
         }
         input?.disconnect();
-        for (const track of tracks) track.stop();
-        close();
+        void close();
       }),
     };
   }
