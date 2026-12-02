@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { MAX_RECORDING_SECONDS } from '../../dsp/pcm';
+import Decomposition from '../analyzer/Decomposition';
 import Spectrum from '../analyzer/Spectrum';
 import Waveform from './Waveform';
 import { useRecorder } from './useRecorder';
@@ -137,6 +138,7 @@ export default function Recorder() {
             onSeek={seek}
           />
           <Spectrum pcm={pcm} offset={offset} position={position} />
+          <Decomposition pcm={pcm} offset={offset} position={position} />
         </>
       )}
       {pcm && (

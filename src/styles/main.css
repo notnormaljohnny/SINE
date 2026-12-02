@@ -59,6 +59,9 @@ h1 {
 }
 
 .intro-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
   margin-top: 1rem;
 }
 
@@ -289,4 +292,53 @@ h1 {
   background: #f5cd7a;
   box-shadow: 0 0 0 1px #0c151c;
   transform: translate(-50%, -50%);
+}
+
+.fourier-section {
+  margin-block: 1.5rem;
+}
+
+.fourier-section p {
+  margin-block: 0.65rem;
+  max-width: 65ch;
+}
+
+.analysis-controls {
+  align-items: center;
+}
+
+.wave-legend {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  gap: 0.5rem 1rem;
+  padding: 0;
+}
+
+.sine-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.sine-controls fieldset {
+  min-inline-size: 0;
+  border: 1px solid #345360;
+  border-radius: 0.5rem;
+}
+
+.sine-controls label,
+.sine-controls input[type='range'] {
+  display: block;
+}
+
+.sine-controls input[type='range'] {
+  width: 100%;
+  margin: 0 0 0.4rem;
+  accent-color: #8ceadc;
+}
+
+.synthesis {
+  scroll-margin-top: 1rem;
 }

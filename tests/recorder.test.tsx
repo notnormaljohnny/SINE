@@ -4,6 +4,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Recorder from '../src/features/recorder/Recorder';
+import Synthesis from '../src/features/synthesizer/Synthesis';
 import { microphonePcm } from '../src/dsp/pcm';
 
 class Track extends EventTarget {
@@ -423,7 +424,12 @@ describe('modul nahrávání v DOM', () => {
       expect(container.querySelector('#spectrum-title')?.textContent).toBe(
         'Frekvenční spektrum',
       );
-      expect(container.querySelectorAll('canvas')).toHaveLength(2);
+      expect(
+        [...container.querySelectorAll('canvas')].filter(
+          (canvas) => !canvas.closest('.fourier-section'),
+        ),
+      ).toHaveLength(2);
+      expect(container.querySelector('#decomposition-title')).not.toBeNull();
       expect(
         container.querySelector('.spectrum figcaption')?.textContent,
       ).toMatch(/128\s*ms/);
@@ -783,6 +789,35 @@ describe('modul nahrávání v DOM', () => {
     expect(chart.getAttribute('aria-valuenow')).toBe('3');
     chart.blur();
     expect(tooltip.hidden).toBe(true);
+  });
+
+  it('přehraje syntetické mono PCM a při změně parametru ukončí starý zdroj', async () => {
+    await act(async () => root?.render(<Synthesis />));
+    expect(container.querySelectorAll('fieldset')).toHaveLength(2);
+    expect(container.textContent).toContain('Frekvence 220 Hz');
+    await click('Přidat složku');
+    expect(container.querySelectorAll('fieldset')).toHaveLength(3);
+    await click('Odebrat poslední složku');
+    await click('Přehrát syntézu');
+    expect(makeBuffer).toHaveBeenCalledExactlyOnceWith(120000, 48000);
+    expect(node.start).toHaveBeenCalledOnce();
+    const played = (
+      node as typeof node & { buffer: AudioBuffer }
+    ).buffer.getChannelData(0);
+    expect(played[0]).toBe(0);
+    expect(played[1200]).toBeCloseTo(
+      0.35 * Math.sin(2 * Math.PI * 220 * 0.025) +
+        0.25 * Math.sin(2 * Math.PI * 440 * 0.025),
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLInputElement>('input[type=checkbox]')
+        ?.click(),
+    );
+    expect(node.stop).toHaveBeenCalledOnce();
+    expect(node.disconnect).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect(button('Přehrát syntézu').disabled).toBe(false);
   });
 
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {

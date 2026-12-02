@@ -31,6 +31,10 @@ Verze 0.2.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a 
 
 Při přehrávání záznamu sleduje spektrum aktuální úsek uloženého mono PCM. Používá až 4096 skutečných vzorků, Hannovo okno a logaritmickou osu od 20 Hz do 20 kHz nebo Nyquistovy frekvence. Osa amplitudy je v dBFS a časové vyhlazení ovlivňuje jen graf. Najetím nebo klepnutím na spektrum zjistíš hodnotu nejbližšího FFT binu. Kliknutím, přetažením nebo klávesnicí na časovém grafu posuneš přehrávací pozici. Při pauze lze pozici měnit bez spuštění zvuku. Krátký záznam má nižší skutečné frekvenční rozlišení i po doplnění nul pro FFT.
 
+Fourierův rozklad zobrazí původní úsek kolem vybrané pozice, několik silných složek a jejich součet. Tlačítko **Analyzovat aktuální úsek** vezme při přehrávání pozici ze zvukových hodin. Součet je aproximace úseku po Hannově oknování.
+
+V části **Skládání vln** lze nastavit dvě až pět sinusoid a přehrát jejich součet. Rozhraní zobrazuje společné škálování, které drží součet pod hranicí přebuzení.
+
 ## Ruční ověření nahrávání
 
 1. Na localhostu nebo přes HTTPS otevři modul **Nahrávání mikrofonem**. Ověř, že prohlížeč vyžádá oprávnění až po kliknutí na **Spustit nahrávání**.

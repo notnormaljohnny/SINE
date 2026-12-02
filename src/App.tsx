@@ -1,4 +1,5 @@
 import { version } from '../package.json';
+import Synthesis from './features/synthesizer/Synthesis';
 import Recorder from './features/recorder/Recorder';
 
 export default function App() {
@@ -13,9 +14,11 @@ export default function App() {
         </p>
         <nav className="intro-nav" aria-label="Navigace">
           <a href="#recorder">Nahrávání mikrofonem</a>
+          <a href="#synthesis">Skládání vln</a>
         </nav>
       </header>
       <Recorder />
+      <Synthesis />
     </main>
   );
 }

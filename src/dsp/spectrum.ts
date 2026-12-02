@@ -28,7 +28,14 @@ export function createSpectrumAnalyzer(
   const coefficients = new Float64Array(FFT_SIZE * 2);
   const nyquistBin = FFT_SIZE / 2;
   const amplitudes = new Float64Array(nyquistBin + 1);
-  const result = { startFrame: -1, frameCount, binWidth, amplitudes };
+  // Interleaved complex coefficients of the windowed, zero-padded input.
+  const result = {
+    startFrame: -1,
+    frameCount,
+    binWidth,
+    amplitudes,
+    coefficients,
+  };
 
   // Each call returns a view into the same reusable result. Only the selected
   // window is read, and a repeated window can reuse its previous transform.
