@@ -4,7 +4,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Recorder from '../src/features/recorder/Recorder';
-import Synthesis from '../src/features/synthesizer/Synthesis';
+import App from '../src/App';
 import { microphonePcm } from '../src/dsp/pcm';
 
 class Track extends EventTarget {
@@ -791,33 +791,121 @@ describe('modul nahrávání v DOM', () => {
     expect(tooltip.hidden).toBe(true);
   });
 
-  it('přehraje syntetické mono PCM a při změně parametru ukončí starý zdroj', async () => {
-    await act(async () => root?.render(<Synthesis />));
-    expect(container.querySelectorAll('fieldset')).toHaveLength(2);
-    expect(container.textContent).toContain('Frekvence 220 Hz');
-    await click('Přidat složku');
-    expect(container.querySelectorAll('fieldset')).toHaveLength(3);
-    await click('Odebrat poslední složku');
-    await click('Přehrát syntézu');
-    expect(makeBuffer).toHaveBeenCalledExactlyOnceWith(120000, 48000);
-    expect(node.start).toHaveBeenCalledOnce();
-    const played = (
-      node as typeof node & { buffer: AudioBuffer }
-    ).buffer.getChannelData(0);
-    expect(played[0]).toBe(0);
-    expect(played[1200]).toBeCloseTo(
-      0.35 * Math.sin(2 * Math.PI * 220 * 0.025) +
-        0.25 * Math.sin(2 * Math.PI * 440 * 0.025),
+  it('zobrazuje verzi 0.4.0 a nabízí pouze rozklad nahrávky', async () => {
+    await act(async () => root?.render(<App />));
+    expect(container.textContent).toContain('Vývojová verze 0.4.0');
+    expect(container.querySelector('#synthesis')).toBeNull();
+  });
+
+  it('mění délku a polohu výřezu, znovu analyzuje PCM a přepíná grafy složek', async () => {
+    const rate = 32000;
+    const buffer = audioBuffer(rate, rate);
+    const signal = Float32Array.from(
+      { length: rate },
+      (_, frame) =>
+        0.6 *
+        Math.cos(
+          (2 * Math.PI * (frame < rate / 2 ? 500 : 1000) * frame) / rate,
+        ),
     );
-    await act(async () =>
-      container
-        .querySelector<HTMLInputElement>('input[type=checkbox]')
-        ?.click(),
+    for (let channel = 0; channel < 2; channel++)
+      buffer.getChannelData(channel).set(signal);
+    decode.mockResolvedValueOnce(buffer);
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+
+    const section = container.querySelector('.fourier-section')!;
+    const [duration, , mode] = section.querySelectorAll('select');
+    const timeline =
+      section.querySelector<HTMLDivElement>('.analysis-timeline')!;
+    const rectangle =
+      section.querySelector<HTMLDivElement>('.analysis-window')!;
+    const slider = section.querySelector('input[type=range]')!;
+    vi.spyOn(timeline, 'getBoundingClientRect').mockReturnValue({
+      left: 20,
+      width: 100,
+    } as DOMRect);
+    timeline.setPointerCapture = vi.fn();
+    const choose = async (control: HTMLSelectElement, value: string) => {
+      await act(async () => {
+        control.value = value;
+        control.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+    const pointer = async (type: string, clientX: number) => {
+      await act(async () => {
+        const event = new MouseEvent(type, {
+          bubbles: true,
+          clientX,
+          button: 0,
+        });
+        Object.defineProperty(event, 'pointerId', { value: 1 });
+        timeline.dispatchEvent(event);
+      });
+    };
+
+    expect(rectangle.style.width).toBe('5%');
+    expect(section.textContent).toMatch(/50 ms · 1.?600 vzorků/);
+    await choose(duration, '10');
+    expect(rectangle.style.width).toBe('1%');
+    expect(section.textContent).toMatch(/10 ms · 320 vzorků/);
+    await choose(duration, '100');
+    expect(rectangle.style.width).toBe('10%');
+    expect(section.textContent).toMatch(/100 ms · 3.?200 vzorků/);
+    expect(section.querySelector('.wave-legend')?.textContent).toMatch(
+      /500 Hz/,
     );
-    expect(node.stop).toHaveBeenCalledOnce();
-    expect(node.disconnect).toHaveBeenCalledOnce();
-    expect(close).toHaveBeenCalledOnce();
-    expect(button('Přehrát syntézu').disabled).toBe(false);
+
+    await pointer('pointerdown', 95);
+    expect(rectangle.style.left).toBe('70%');
+    expect(slider.getAttribute('aria-valuetext')).toBe('0,7 s');
+    expect(section.querySelector('.wave-legend')?.textContent).toMatch(
+      /1.?000 Hz/,
+    );
+    await pointer('lostpointercapture', 95);
+    await pointer('pointerdown', 92);
+    await pointer('pointermove', 150);
+    expect(rectangle.style.left).toBe('90%');
+    expect(rectangle.style.width).toBe('10%');
+    await pointer('lostpointercapture', 150);
+    await pointer('pointermove', 30);
+    expect(rectangle.style.left).toBe('90%');
+    expect(node.start).not.toHaveBeenCalled();
+
+    expect(
+      section.querySelector('canvas[aria-label="Překryv sinusových složek"]'),
+    ).not.toBeNull();
+    await choose(mode, 'stacked');
+    expect(
+      section.querySelector('canvas[aria-label="Překryv sinusových složek"]'),
+    ).toBeNull();
+    expect(
+      section.querySelector('.wave-legend--stacked li canvas'),
+    ).not.toBeNull();
+    const checkbox = section.querySelector<HTMLInputElement>(
+      'input[type=checkbox]',
+    )!;
+    const sum = section.querySelector<HTMLCanvasElement>(
+      'canvas[aria-label="Součet složek · aproximace"]',
+    )!;
+    Object.defineProperties(sum, {
+      clientWidth: { value: 32 },
+      clientHeight: { value: 100 },
+    });
+    drawing.lineTo.mockClear();
+    resizeCallbacks.get(sum)?.();
+    expect(
+      drawing.lineTo.mock.calls.some(([, y]) => Math.abs(y - 50) > 10),
+    ).toBe(true);
+    drawing.lineTo.mockClear();
+    await act(async () => checkbox.click());
+    expect(checkbox.checked).toBe(false);
+    drawing.lineTo.mockClear();
+    resizeCallbacks.get(sum)?.();
+    expect(drawing.lineTo.mock.calls.length).toBeGreaterThan(1);
+    expect(drawing.lineTo.mock.calls.every(([, y]) => y === 50)).toBe(true);
+    await act(async () => checkbox.click());
+    expect(checkbox.checked).toBe(true);
   });
 
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {

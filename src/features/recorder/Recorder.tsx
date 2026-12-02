@@ -138,7 +138,7 @@ export default function Recorder() {
             onSeek={seek}
           />
           <Spectrum pcm={pcm} offset={offset} position={position} />
-          <Decomposition pcm={pcm} offset={offset} position={position} />
+          <Decomposition pcm={pcm} />
         </>
       )}
       {pcm && (

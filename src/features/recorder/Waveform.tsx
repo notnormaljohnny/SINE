@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type PointerEvent } from 'react';
 import type { PlaybackPosition } from '../../audio/playback';
 import type { PcmPreview } from '../../audio/pcmCapture';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
@@ -22,6 +22,7 @@ export default function Waveform({
   position,
   offset = 0,
   onSeek,
+  selection,
 }: {
   live?: boolean;
   analyser?: AnalyserNode;
@@ -30,9 +31,39 @@ export default function Waveform({
   position?: PlaybackPosition;
   offset?: number;
   onSeek?: (seconds: number) => void;
+  selection?: {
+    start: number;
+    length: number;
+    move: (start: number) => void;
+  };
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const slider = useRef<HTMLInputElement>(null);
+  const grab = useRef<{ pointerId: number; offset: number } | null>(null);
+
+  function moveSelection(event: PointerEvent<HTMLDivElement>, begin: boolean) {
+    if (!pcm || !selection) return;
+    if (
+      begin
+        ? event.button !== 0 || grab.current
+        : grab.current?.pointerId !== event.pointerId
+    )
+      return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    const frame = ((event.clientX - rect.left) / rect.width) * pcm.frameCount;
+    if (begin) {
+      const inside =
+        frame >= selection.start && frame <= selection.start + selection.length;
+      grab.current = {
+        pointerId: event.pointerId,
+        offset: inside ? frame - selection.start : selection.length / 2,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+      if (inside) return;
+    }
+    selection.move(frame - (grab.current?.offset ?? 0));
+  }
 
   useEffect(() => {
     const input = slider.current;
@@ -160,11 +191,33 @@ export default function Waveform({
           ? analyser
             ? 'Živý náhled z analyzéru'
             : 'Živý průběh zachycených vzorků'
-          : 'Časový průběh celé nahrávky'}
+          : selection
+            ? 'Výběr úseku z celé nahrávky'
+            : 'Časový průběh celé nahrávky'}
         {' · automatické měřítko amplitudy'}
       </figcaption>
       <div className="waveform-plot">
         <canvas ref={ref} aria-hidden="true" />
+        {pcm && selection && (
+          <div
+            className="analysis-timeline"
+            aria-hidden="true"
+            onPointerDown={(event) => moveSelection(event, true)}
+            onPointerMove={(event) => moveSelection(event, false)}
+            onLostPointerCapture={(event) => {
+              if (grab.current?.pointerId === event.pointerId)
+                grab.current = null;
+            }}
+          >
+            <div
+              className="analysis-window"
+              style={{
+                left: `${(100 * selection.start) / pcm.frameCount}%`,
+                width: `${(100 * selection.length) / pcm.frameCount}%`,
+              }}
+            />
+          </div>
+        )}
         {pcm && onSeek && (
           <input
             ref={slider}

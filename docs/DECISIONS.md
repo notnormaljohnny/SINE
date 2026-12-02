@@ -20,3 +20,9 @@
 1. **Časování podle událostí rekordéru.** Odpočet začíná událostí `start`. Mikrofonní stopy se uvolní až po doručení finálního bloku a události `stop`, případně při chybě či zrušení. Délka vychází z dekódovaných vzorků, bez doplnění ticha.
 2. **Mono pro mikrofonní MVP.** Požadavek preferuje jeden kanál. Více dekódovaných kanálů se průměruje a přehrávač dostává monofonní buffer.
 3. **Živý a výsledný průběh.** Živý graf zobrazuje krátké okno analyzéru a výsledný graf kompletní PCM záznam. Živý audio graf nemá cestu k reproduktorům.
+
+## SINE-004
+
+1. **Rozklad nahrávky ve verzi 0.4.0.** Rozklad i detail časového grafu používají stejný výběr PCM. Doplnění nul zahustí frekvenční mřížku, skutečné rozlišení však určuje délka výběru.
+2. **Aproximace z dominantních složek.** Z blízkých špiček Hannova okna vybereme jednu a z její amplitudy a fáze odhadneme kosinusovou složku. Výsledný graf sčítá pouze zaškrtnuté složky.
+3. **Vlastní syntéza ve verzi 0.5.0.** Nastavování parametrů vlastních sinusoid, generování jejich PCM a jeho přehrávání jsou odložené do další etapy.

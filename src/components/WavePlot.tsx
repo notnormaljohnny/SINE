@@ -20,11 +20,13 @@ export default function WavePlot({
   duration,
   label,
   scale = 1,
+  compact = false,
 }: {
   traces: readonly Trace[];
   duration: number;
   label: string;
   scale?: number;
+  compact?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -75,7 +77,7 @@ export default function WavePlot({
   }, [traces, scale]);
 
   return (
-    <figure className="waveform">
+    <figure className={compact ? 'waveform waveform--compact' : 'waveform'}>
       <figcaption>{label}</figcaption>
       <canvas ref={ref} role="img" aria-label={label} />
       <div className="waveform-axis" aria-label="Čas v milisekundách">

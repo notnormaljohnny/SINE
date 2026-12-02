@@ -1,17 +1,39 @@
 import { createSpectrumAnalyzer, FFT_SIZE } from './spectrum';
 
+export function analysisFrames(
+  total: number,
+  sampleRate: number,
+  durationMs: number,
+) {
+  return Math.min(
+    total,
+    Math.max(1, Math.round((sampleRate * durationMs) / 1000)),
+  );
+}
+
+export function clampAnalysisStart(
+  start: number,
+  total: number,
+  length: number,
+) {
+  return Math.max(0, Math.min(total - length, Math.round(start)));
+}
+
 export function decompose(
   samples: Float32Array,
   sampleRate: number,
-  seconds: number,
+  startFrame: number,
+  frameCount: number,
   limit: 3 | 4 | 5,
 ) {
-  const spectrum = createSpectrumAnalyzer(samples, sampleRate)?.atFrame(
-    seconds * sampleRate,
+  const original = samples.subarray(startFrame, startFrame + frameCount);
+  if (original.length < 3) return null;
+  const size = Math.max(FFT_SIZE, 2 ** Math.ceil(Math.log2(original.length)));
+  const spectrum = createSpectrumAnalyzer(original, sampleRate, size)?.atFrame(
+    original.length / 2,
   );
-  if (!spectrum || spectrum.frameCount < 3) return null;
-  const { amplitudes, coefficients, binWidth, frameCount, startFrame } =
-    spectrum;
+  if (!spectrum) return null;
+  const { amplitudes, coefficients, binWidth } = spectrum;
   const last = amplitudes.length - 1;
   const candidates: number[] = [];
   // Compare complex magnitudes for peak shape. Single-sided display scaling
@@ -25,7 +47,7 @@ export function decompose(
   candidates.sort((a, b) => amplitudes[b] - amplitudes[a]);
 
   // A Hann main lobe spans about two bins on either side of its center.
-  const separation = Math.ceil((2 * FFT_SIZE) / frameCount);
+  const separation = Math.ceil((2 * size) / original.length);
   const bins: number[] = [];
   for (const bin of candidates) {
     if (
@@ -37,23 +59,13 @@ export function decompose(
       bins.push(bin);
   }
 
-  const sum = new Float32Array(frameCount);
   const components = bins.map((bin) => {
-    const real = coefficients[2 * bin];
-    const imaginary = coefficients[2 * bin + 1];
-    const phase = Math.atan2(imaginary, real);
-    const waveform = new Float32Array(frameCount);
-    const single = bin === 0 || bin === last;
-    for (let frame = 0; frame < frameCount; frame++) {
-      // The inverse contribution uses FFT normalization, not Hann gain correction.
-      const angle = (2 * Math.PI * bin * frame) / FFT_SIZE;
-      const value = single
-        ? (bin === 0 || frame % 2 === 0 ? real : -real) / FFT_SIZE
-        : (2 * (real * Math.cos(angle) - imaginary * Math.sin(angle))) /
-          FFT_SIZE;
-      waveform[frame] = value;
-      sum[frame] += waveform[frame];
-    }
+    const phase = Math.atan2(coefficients[2 * bin + 1], coefficients[2 * bin]);
+    const waveform = Float32Array.from(
+      original,
+      (_, frame) =>
+        amplitudes[bin] * Math.cos((2 * Math.PI * bin * frame) / size + phase),
+    );
     return {
       frequency: bin * binWidth,
       amplitude: amplitudes[bin],
@@ -62,11 +74,17 @@ export function decompose(
     };
   });
 
-  return {
-    startFrame,
-    frameCount,
-    original: samples.subarray(startFrame, startFrame + frameCount),
-    sum,
-    components,
-  };
+  return { original, components };
+}
+
+export function sumComponents(
+  frameCount: number,
+  components: readonly { waveform: Float32Array }[],
+) {
+  const sum = new Float32Array(frameCount);
+  for (const { waveform } of components) {
+    for (let frame = 0; frame < frameCount; frame++)
+      sum[frame] += waveform[frame];
+  }
+  return sum;
 }
