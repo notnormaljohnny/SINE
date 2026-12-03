@@ -12,6 +12,7 @@ import {
 } from '../../audio/pcmCapture';
 import { playPcm, type PlaybackSession } from '../../audio/playback';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
+import type { RecordingStorage } from '../../storage/recordings';
 
 type RecorderState =
   | { status: 'idle' | 'requesting-permission' | 'initializing' | 'processing' }
@@ -24,7 +25,7 @@ type RecorderState =
   | { status: 'ready' | 'paused' | 'playing'; pcm: PcmSignal }
   | { status: 'error'; message: string; pcm?: PcmSignal };
 
-export function useRecorder() {
+export function useRecorder(storage: RecordingStorage) {
   const [state, setState] = useState<RecorderState>({ status: 'idle' });
   const [offset, setOffset] = useState(0);
   const positionRef = useRef(0);
@@ -32,6 +33,60 @@ export function useRecorder() {
   const [playback, setPlayback] = useState<PlaybackSession | null>(null);
   const operation = useRef<AbortController | null>(null);
   const stopCapture = useRef<(() => void) | null>(null);
+
+  const lastRecording = useRef<PcmSignal>(undefined);
+  const revision = useRef(0);
+  const [storageState, setStorageState] = useState<
+    | 'loading'
+    | 'pending'
+    | 'ready'
+    | 'load-error'
+    | 'save-error'
+    | 'delete-error'
+  >('loading');
+
+  useEffect(() => {
+    let obsolete = false;
+    const version = revision.current;
+    void storage.load().then(
+      (pcm) => {
+        if (obsolete || version !== revision.current) return;
+        lastRecording.current = pcm;
+        setState((current) =>
+          pcm && current.status === 'idle' ? { status: 'ready', pcm } : current,
+        );
+        setStorageState('ready');
+      },
+      () => {
+        if (!obsolete && version === revision.current)
+          setStorageState('load-error');
+      },
+    );
+    return () => {
+      obsolete = true;
+    };
+  }, [storage]);
+
+  function persist(pcm?: PcmSignal) {
+    const version = ++revision.current;
+    setStorageState('pending');
+    const write = pcm ? storage.save(pcm) : storage.remove();
+    void write.then(
+      () => {
+        if (version === revision.current) setStorageState('ready');
+      },
+      () => {
+        if (version === revision.current)
+          setStorageState(pcm ? 'save-error' : 'delete-error');
+      },
+    );
+  }
+
+  function publish(pcm: PcmSignal) {
+    lastRecording.current = pcm;
+    setState({ status: 'ready', pcm });
+    persist(pcm);
+  }
 
   function cancel() {
     const active = operation.current;
@@ -103,7 +158,7 @@ export function useRecorder() {
         });
         try {
           const pcm = await capture.result;
-          if (!signal.aborted) setState({ status: 'ready', pcm });
+          if (!signal.aborted) publish(pcm);
           return;
         } catch (error) {
           if (!(error instanceof PcmInitializationError) || signal.aborted)
@@ -143,11 +198,12 @@ export function useRecorder() {
       });
       const blob = await capture.result;
       const pcm = await decodeMicrophone(blob, signal);
-      if (!signal.aborted) setState({ status: 'ready', pcm });
+      if (!signal.aborted) publish(pcm);
     } catch (error) {
       if (!signal.aborted) {
         setState({
           status: 'error',
+          pcm: lastRecording.current,
           message:
             error instanceof Error
               ? error.message
@@ -236,10 +292,20 @@ export function useRecorder() {
     cancel();
     setPlayback(null);
     updateOffset(0);
-    setState({ status: 'idle' });
+    const pcm = lastRecording.current;
+    setState(pcm ? { status: 'ready', pcm } : { status: 'idle' });
+  }
+
+  function removeRecording() {
+    lastRecording.current = undefined;
+    reset();
+    persist();
   }
 
   return {
+    storageState,
+    removeRecording,
+    retryStorage: () => persist(lastRecording.current),
     state,
     record,
     stopRecording: () => stopCapture.current?.(),
