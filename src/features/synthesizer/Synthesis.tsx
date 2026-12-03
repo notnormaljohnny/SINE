@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { usePreviewPlayback } from '../analyzer/usePreviewPlayback';
 import WavePlot, { WAVE_COLORS } from '../../components/WavePlot';
 import {
@@ -14,12 +14,75 @@ const initial: SineComponent[] = [
 ];
 const number = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 2 });
 
+const MIN_FREQUENCY = 20;
+const MAX_FREQUENCY = 2000;
+
+function FrequencyControl({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const rangeDescription = useId();
+  return (
+    <div className="frequency-controls">
+      <label>
+        Frekvence (Hz)
+        <input
+          type="number"
+          min={MIN_FREQUENCY}
+          max={MAX_FREQUENCY}
+          step={1}
+          value={draft ?? value}
+          aria-invalid={draft !== undefined}
+          aria-describedby={rangeDescription}
+          onChange={(event) => {
+            const input = event.currentTarget;
+            if (input.validity.valid && Number.isInteger(input.valueAsNumber)) {
+              setDraft(undefined);
+              onChange(input.valueAsNumber);
+            } else {
+              setDraft(input.value);
+            }
+          }}
+          onBlur={() => setDraft(undefined)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === 'Escape')
+              setDraft(undefined);
+          }}
+        />
+      </label>
+      <input
+        type="range"
+        min={MIN_FREQUENCY}
+        max={MAX_FREQUENCY}
+        step={1}
+        value={value}
+        aria-label="Posuvník frekvence"
+        aria-valuetext={`${value} Hz`}
+        onChange={(event) => {
+          setDraft(undefined);
+          onChange(event.currentTarget.valueAsNumber);
+        }}
+      />
+      <small id={rangeDescription}>
+        {draft === undefined
+          ? '20–2000 Hz'
+          : 'Zadej celé číslo od 20 do 2000 Hz.'}
+      </small>
+    </div>
+  );
+}
+
 export default function Synthesis({
   preview,
 }: {
   preview: ReturnType<typeof usePreviewPlayback>;
 }) {
   const [components, setComponents] = useState(initial);
+  const [showOverlay, setShowOverlay] = useState(false);
   const [stacked, setStacked] = useState(false);
   const playing = preview.active === 'synthesis';
   const synthesis = useMemo(() => createSynthesis(components), [components]);
@@ -35,14 +98,23 @@ export default function Synthesis({
       Float32Array.from({ length: frames + 1 }, (_, index) =>
         sample(index / SYNTHESIS_RATE),
       );
+    let waveIndex = 0;
     return {
       duration: frames / SYNTHESIS_RATE,
-      traces: synthesis.waves.map((sample, index) => ({
-        samples: draw(sample),
-        color: WAVE_COLORS[active[index]],
-        label: `Sinusoida ${String.fromCharCode(65 + active[index])} · ${components[active[index]].frequency} Hz`,
-      })),
-      sum: [{ samples: draw(synthesis.sample), color: '#ffffff' }],
+      traces: components.flatMap((component, index) => {
+        if (!component.enabled) return [];
+        return [
+          {
+            samples:
+              component.amplitude > 0
+                ? draw(synthesis.waves[waveIndex++])
+                : new Float32Array(frames + 1),
+            color: WAVE_COLORS[index],
+            label: `Sinusoida ${String.fromCharCode(65 + index)} · ${component.frequency} Hz`,
+          },
+        ];
+      }),
+      sum: { samples: draw(synthesis.sample), color: '#ffffff', lineWidth: 3 },
     };
   }, [components, synthesis]);
 
@@ -66,19 +138,43 @@ export default function Synthesis({
         Vlastní syntéza používá frekvence, amplitudy a fáze, které nastavíš
         níže. Zkus druhou složku vypnout nebo posunout její fázi.
       </p>
-      <div className="recorder-controls">
-        <button
-          type="button"
-          disabled={components.length >= 5}
-          onClick={() =>
-            change([
-              ...components,
-              { frequency: 660, amplitude: 0.2, phase: 0, enabled: true },
-            ])
-          }
-        >
-          Přidat složku
-        </button>
+      <div className="synthesis-result">
+        <label>
+          Hlavní graf{' '}
+          <select
+            value={showOverlay ? 'overlay' : 'sum'}
+            onChange={(event) =>
+              setShowOverlay(event.currentTarget.value === 'overlay')
+            }
+          >
+            <option value="sum">Výsledná vlna</option>
+            <option value="overlay">Výsledná vlna + složky</option>
+          </select>
+        </label>
+        <WavePlot
+          traces={showOverlay ? [...plots.traces, plots.sum] : [plots.sum]}
+          duration={plots.duration}
+          label="Výsledný součet"
+          scale={1}
+        />
+        {showOverlay && (
+          <ul className="wave-legend" aria-label="Legenda hlavního grafu">
+            <li>
+              <span aria-hidden="true" style={{ color: plots.sum.color }}>
+                ●
+              </span>{' '}
+              Výsledný součet
+            </li>
+            {plots.traces.map(({ label, color }) => (
+              <li key={label}>
+                <span aria-hidden="true" style={{ color }}>
+                  ●
+                </span>{' '}
+                {label}
+              </li>
+            ))}
+          </ul>
+        )}
         <button
           type="button"
           disabled={!playing && !synthesis.waves.length}
@@ -90,7 +186,33 @@ export default function Synthesis({
         >
           {playing ? 'Zastavit syntézu' : 'Přehrát syntézu'}
         </button>
+        {preview.error && (
+          <p className="recorder-error" role="alert">
+            Zvuk se nepodařilo přehrát.
+          </p>
+        )}
+        <p>Ukázka trvá 2,5 s s krátkým náběhem a dozněním.</p>
+        {synthesis.scale < 1 && (
+          <p>
+            Graf i zvuk zeslabují všechny složky stejně, aby se součet
+            nepřebudil. Společný násobek amplitud je{' '}
+            {number.format(synthesis.scale)}.
+          </p>
+        )}
       </div>
+      <h3>Nastavení sinusoid</h3>
+      <button
+        type="button"
+        disabled={components.length >= 5}
+        onClick={() =>
+          change([
+            ...components,
+            { frequency: 660, amplitude: 0.2, phase: 0, enabled: true },
+          ])
+        }
+      >
+        Přidat složku
+      </button>
       <div className="sine-controls">
         {components.map((component, index) => (
           <fieldset key={index}>
@@ -107,21 +229,13 @@ export default function Synthesis({
               />{' '}
               Zapnutá
             </label>
-            <label>
-              Frekvence {component.frequency} Hz
-              <input
-                type="range"
-                min={20}
-                max={2000}
-                step={1}
-                value={component.frequency}
-                onChange={(event) =>
-                  update(index, {
-                    frequency: event.currentTarget.valueAsNumber,
-                  })
-                }
-              />
-            </label>
+            <FrequencyControl
+              value={component.frequency}
+              onChange={(frequency) => {
+                if (frequency !== component.frequency)
+                  update(index, { frequency });
+              }}
+            />
             <label>
               Amplituda {number.format(component.amplitude)}
               <input
@@ -161,24 +275,15 @@ export default function Synthesis({
           </fieldset>
         ))}
       </div>
-      {preview.error && (
-        <p className="recorder-error" role="alert">
-          Zvuk se nepodařilo přehrát.
-        </p>
-      )}
       <label>
-        Zobrazení vln{' '}
-        <select
-          value={stacked ? 'stacked' : 'overlay'}
-          onChange={(event) =>
-            setStacked(event.currentTarget.value === 'stacked')
-          }
-        >
-          <option value="overlay">Překryv</option>
-          <option value="stacked">Samostatné vlny</option>
-        </select>
+        <input
+          type="checkbox"
+          checked={stacked}
+          onChange={(event) => setStacked(event.currentTarget.checked)}
+        />{' '}
+        Zobrazit samostatné grafy složek
       </label>
-      {stacked ? (
+      {stacked &&
         plots.traces.map((trace) => (
           <WavePlot
             key={trace.label}
@@ -187,39 +292,7 @@ export default function Synthesis({
             label={trace.label}
             compact
           />
-        ))
-      ) : (
-        <>
-          <WavePlot
-            traces={plots.traces}
-            duration={plots.duration}
-            label="Jednotlivé sinusoidy"
-            scale={1}
-          />
-          <ul className="wave-legend">
-            {plots.traces.map(({ label, color }) => (
-              <li key={label}>
-                <span aria-hidden="true" style={{ color }}>
-                  ●
-                </span>{' '}
-                {label}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <WavePlot
-        traces={plots.sum}
-        duration={plots.duration}
-        label="Výsledný součet"
-        scale={1}
-      />
-      <p>
-        Graf i zvuk používají stejné společné měřítko ×
-        {number.format(synthesis.scale)}. Při velkém součtu amplitud zmenší
-        všechny složky stejným poměrem. Zvuk trvá 2,5 s s krátkým náběhem a
-        dozněním.
-      </p>
+        ))}
       <p>
         <code>y(t) = A₁ sin(2πf₁t + φ₁) + A₂ sin(2πf₂t + φ₂) + …</code>
       </p>

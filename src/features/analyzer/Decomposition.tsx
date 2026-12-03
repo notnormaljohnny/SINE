@@ -213,6 +213,12 @@ export default function Decomposition({
                 velikost tohoto příspěvku. Stejný tón proto může mít při 10, 50
                 a 100 ms různou zobrazenou amplitudu, i když se nahrávka nemění.
               </p>
+              {stacked && (
+                <p>
+                  Samostatné grafy mají vlastní rozsahy osy Y. Stejně vysoké
+                  vlny mohou mít různé amplitudy.
+                </p>
+              )}
               {!stacked && (
                 <WavePlot
                   traces={traces}

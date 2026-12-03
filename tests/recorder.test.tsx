@@ -1027,13 +1027,26 @@ describe('modul nahrávání v DOM', () => {
         '.wave-legend--stacked canvas',
       );
       expect(miniPlots).toHaveLength(2);
-      for (const canvas of miniPlots) {
-        expect(
-          canvas.closest('figure')?.querySelector('figcaption')?.textContent,
-        ).toContain('individuální automatické měřítko Y');
+      const expectedPeaks = [0.6, 0.15];
+      [...miniPlots].forEach((canvas, index) => {
+        const description = document.getElementById(
+          canvas.getAttribute('aria-describedby')!,
+        );
+        expect(description?.textContent).toContain(
+          'individuální automatické měřítko Y',
+        );
+        const limits = description?.textContent?.match(
+          /rozsah −([\d,]+) až \+([\d,]+)/,
+        );
+        expect(limits?.[1]).toBe(limits?.[2]);
+        const maximum = Number(limits?.[2]?.replace(',', '.'));
+        expect(maximum).toBeCloseTo(
+          (expectedPeaks[index] * rate * durationMs) / 1000 / (2 * 4096 * 0.9),
+          4,
+        );
         const [peak] = excursions(canvas);
         expect(peak).toBeCloseTo(0.45, 4);
-      }
+      });
     },
   );
 
@@ -1248,6 +1261,116 @@ describe('modul nahrávání v DOM', () => {
     expect(close).toHaveBeenCalledTimes(6);
   });
 
+  it('synchronizuje frekvenci s posuvníkem a zachová poslední platnou hodnotu', async () => {
+    await click('Skládání vln');
+    const field = container.querySelector<HTMLInputElement>(
+      '.sine-controls input[type=number]',
+    )!;
+    const range = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Posuvník frekvence"]',
+    )!;
+    const setInputValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!;
+    async function enter(input: HTMLInputElement, value: string) {
+      await act(async () => {
+        setInputValue.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    expect(field.labels?.[0].textContent).toContain('Frekvence (Hz)');
+    expect(field.min).toBe('20');
+    expect(field.max).toBe('2000');
+    expect(range.getAttribute('aria-valuetext')).toBe('220 Hz');
+    await enter(field, '440');
+    expect(range.value).toBe('440');
+    await enter(range, '700');
+    expect(field.value).toBe('700');
+
+    for (const value of ['-440', '19', '2001', '400,5', '400.5', '']) {
+      await enter(field, value);
+      expect(range.value).toBe('700');
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      await act(async () =>
+        field.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+        ),
+      );
+      expect(field.value).toBe('700');
+      expect(field.getAttribute('aria-invalid')).toBe('false');
+    }
+    for (const bound of ['20', '2000']) {
+      await enter(field, bound);
+      expect(range.value).toBe(bound);
+      expect(range.getAttribute('aria-valuetext')).toBe(`${bound} Hz`);
+    }
+    field.focus();
+    await enter(field, '24001');
+    await act(async () => range.focus());
+    expect(document.activeElement).toBe(range);
+    expect(field.value).toBe('2000');
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('kreslí součet výrazně nad aktivními složkami a dovolí samostatné grafy', async () => {
+    await click('Skládání vln');
+    const synth = container.querySelector('#synthesis')!;
+    const graph = synth.querySelector<HTMLCanvasElement>(
+      'canvas[aria-label="Výsledný součet"]',
+    )!;
+    const select = synth.querySelector('select')!;
+    const fields = synth.querySelector('.sine-controls')!;
+    expect(
+      graph.compareDocumentPosition(button('Přehrát syntézu')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      button('Přehrát syntézu').compareDocumentPosition(fields) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    Object.defineProperties(graph, {
+      clientWidth: { value: 128 },
+      clientHeight: { value: 100 },
+    });
+    const widths: number[] = [];
+    drawing.stroke.mockImplementation(() =>
+      widths.push((drawing as unknown as CanvasRenderingContext2D).lineWidth),
+    );
+    function plottedWidths() {
+      widths.length = 0;
+      resizeCallbacks.get(graph)?.();
+      return widths.map((width) => width / widths[0]);
+    }
+
+    expect(plottedWidths()).toEqual([1, 3]);
+    await act(async () => {
+      select.value = 'overlay';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(plottedWidths()).toEqual([1, 1, 1, 3]);
+    const legend = synth.querySelector(
+      '[aria-label="Legenda hlavního grafu"]',
+    )!;
+    expect(legend.textContent).toMatch(/Výsledný součet.*220 Hz.*440 Hz/);
+    await act(async () =>
+      fields.querySelector<HTMLInputElement>('input[type=checkbox]')?.click(),
+    );
+    expect(plottedWidths()).toEqual([1, 1, 3]);
+    expect(legend.textContent).not.toContain('220 Hz');
+    const separate = synth.querySelector<HTMLInputElement>(
+      'input[type=checkbox]:not(.sine-controls input)',
+    )!;
+    await act(async () => separate.click());
+    expect(synth.querySelectorAll('.waveform--compact')).toHaveLength(1);
+    expect(
+      fields.compareDocumentPosition(separate) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    drawing.stroke.mockReset();
+  });
+
   it('při přepínání zachová nahrávku a nastavení syntézy a zastaví skrytý zdroj', async () => {
     await click('Spustit nahrávání');
     await click('Zastavit nahrávání');
@@ -1258,8 +1381,11 @@ describe('modul nahrávání v DOM', () => {
     )!;
     const fieldsets = () => synth.querySelectorAll('fieldset');
     expect(fieldsets()).toHaveLength(2);
-    expect(synth.textContent).toContain('Frekvence 220 Hz');
-    expect(synth.textContent).toContain('Frekvence 440 Hz');
+    const frequencies = () =>
+      [...synth.querySelectorAll<HTMLInputElement>('input[type=number]')].map(
+        (input) => input.valueAsNumber,
+      );
+    expect(frequencies()).toEqual([220, 440]);
     Object.defineProperties(graph, {
       clientWidth: { value: 64 },
       clientHeight: { value: 100 },
@@ -1296,7 +1422,7 @@ describe('modul nahrávání v DOM', () => {
     expect(container.querySelector('#decomposition-title')).not.toBeNull();
     await click('Skládání vln');
     expect(fieldsets()).toHaveLength(1);
-    expect(synth.textContent).toContain('Frekvence 440 Hz');
+    expect(frequencies()).toEqual([440]);
     await click('Nahrávání a spektrum');
     expect(container.querySelector('#spectrum-title')).not.toBeNull();
   });
