@@ -73,7 +73,12 @@ export default function Decomposition({
     result?.components.reduce((total, { amplitude }) => total + amplitude, 0) ??
       0,
   );
-  const scale = Math.max(0.05, peak);
+  const comparisonScale = Math.max(0.05, peak);
+  const overlayScale =
+    result?.components.reduce(
+      (max, { amplitude }) => Math.max(max, amplitude),
+      0,
+    ) || 1;
   const gain = 1 / Math.max(1, peak);
   const interval = `${time.format(startFrame / sampleRate)}–${time.format((startFrame + length) / sampleRate)} s`;
   const plotDuration = (length - 1) / sampleRate;
@@ -173,11 +178,12 @@ export default function Decomposition({
         Vybraný úsek {interval} · {number.format((length / sampleRate) * 1000)}{' '}
         ms · {number.format(length)} vzorků
       </p>
+      <p>Původní úsek a součet mají společné měřítko amplitudy.</p>
       <WavePlot
         traces={[{ samples: original, color: '#b8cbd7' }]}
         duration={plotDuration}
         label="Původní úsek nahrávky"
-        scale={scale}
+        scale={comparisonScale}
       />
       {playbackControls('original', original, 'Poslech původního úseku')}
       {result ? (
@@ -205,7 +211,7 @@ export default function Decomposition({
                   traces={traces}
                   duration={plotDuration}
                   label="Překryv sinusových složek"
-                  scale={scale}
+                  scale={overlayScale}
                 />
               )}
               <ul
@@ -248,7 +254,6 @@ export default function Decomposition({
                             traces={[traces[index]]}
                             duration={plotDuration}
                             label={`Průběh ${number.format(frequency)} Hz`}
-                            scale={scale}
                             compact
                           />
                         )}
@@ -267,7 +272,7 @@ export default function Decomposition({
                 traces={summed}
                 duration={plotDuration}
                 label="Součet složek · aproximace"
-                scale={scale}
+                scale={comparisonScale}
               />
               {playbackControls('sum', sum, 'Poslech aproximace')}
             </>

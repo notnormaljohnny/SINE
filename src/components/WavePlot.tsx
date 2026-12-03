@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 export const WAVE_COLORS = [
   '#8ceadc',
@@ -19,7 +19,7 @@ export default function WavePlot({
   traces,
   duration,
   label,
-  scale = 1,
+  scale,
   compact = false,
 }: {
   traces: readonly Trace[];
@@ -29,10 +29,23 @@ export default function WavePlot({
   compact?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const scaleDescription = useId();
+  const scaleLabel =
+    scale === undefined
+      ? 'individuální automatické měřítko Y'
+      : 'společné měřítko Y';
   useEffect(() => {
     const canvas = ref.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
+
+    let peak = 0;
+    if (scale === undefined) {
+      for (const { samples } of traces) {
+        for (const value of samples) peak = Math.max(peak, Math.abs(value));
+      }
+    }
+    const verticalScale = scale ?? (peak || 1);
 
     const draw = () => {
       const ratio = window.devicePixelRatio || 1;
@@ -48,7 +61,8 @@ export default function WavePlot({
       context.lineTo(width, height / 2);
       context.stroke();
 
-      const y = (value: number) => height / 2 - (value / scale) * height * 0.45;
+      const y = (value: number) =>
+        height / 2 - (value / verticalScale) * height * 0.45;
       for (const { samples, color } of traces) {
         const columns = Math.min(width, samples.length);
         context.strokeStyle = color;
@@ -78,8 +92,15 @@ export default function WavePlot({
 
   return (
     <figure className={compact ? 'waveform waveform--compact' : 'waveform'}>
-      <figcaption>{label}</figcaption>
-      <canvas ref={ref} role="img" aria-label={label} />
+      <figcaption>
+        {label} · <span id={scaleDescription}>{scaleLabel}</span>
+      </figcaption>
+      <canvas
+        ref={ref}
+        role="img"
+        aria-label={label}
+        aria-describedby={scaleDescription}
+      />
       <div className="waveform-axis" aria-label="Čas v milisekundách">
         <span>0 ms</span>
         <span>{milliseconds.format(duration * 500)} ms</span>

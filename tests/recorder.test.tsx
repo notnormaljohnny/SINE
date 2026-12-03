@@ -910,6 +910,97 @@ describe('modul nahrávání v DOM', () => {
     expect(checkbox.checked).toBe(true);
   });
 
+  it.each([10, 50, 100])(
+    'přizpůsobí měřítko složkám v úseku %i ms a zachová poměry',
+    async (durationMs) => {
+      const rate = 32000;
+      const buffer = audioBuffer(3200, rate);
+      const signal = Float32Array.from(
+        { length: 3200 },
+        (_, frame) =>
+          0.6 * Math.cos((2 * Math.PI * 500 * frame) / rate) +
+          0.15 * Math.cos((2 * Math.PI * 1500 * frame) / rate),
+      );
+      for (let channel = 0; channel < 2; channel++)
+        buffer.getChannelData(channel).set(signal);
+      decode.mockResolvedValueOnce(buffer);
+      await click('Spustit nahrávání');
+      await click('Zastavit nahrávání');
+
+      const section = container.querySelector('.fourier-section')!;
+      const [duration, , mode] = section.querySelectorAll('select');
+      await act(async () => {
+        duration.value = String(durationMs);
+        duration.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      function excursions(canvas: HTMLCanvasElement) {
+        Object.defineProperties(canvas, {
+          clientWidth: { value: 320 },
+          clientHeight: { value: 100 },
+        });
+        drawing.stroke.mockClear();
+        drawing.moveTo.mockClear();
+        drawing.lineTo.mockClear();
+        resizeCallbacks.get(canvas)?.();
+        const strokeOrder = drawing.stroke.mock.invocationCallOrder;
+        const points = [drawing.moveTo, drawing.lineTo].flatMap((method) =>
+          method.mock.calls.map(([, y], i) => ({
+            y,
+            order: method.mock.invocationCallOrder[i],
+          })),
+        );
+        return strokeOrder
+          .slice(1)
+          .map((end, i) =>
+            Math.max(
+              ...points
+                .filter(({ order }) => order > strokeOrder[i] && order < end)
+                .map(
+                  ({ y }) => Math.abs(y - canvas.height / 2) / canvas.height,
+                ),
+            ),
+          );
+      }
+
+      const overlay = section.querySelector<HTMLCanvasElement>(
+        'canvas[aria-label="Překryv sinusových složek"]',
+      )!;
+      const [strong, weak] = excursions(overlay);
+      expect(strong).toBeCloseTo(0.45, 4);
+      expect(strong / weak).toBeCloseTo(4, 3);
+
+      const original = section.querySelector<HTMLCanvasElement>(
+        'canvas[aria-label="Původní úsek nahrávky"]',
+      )!;
+      const sum = section.querySelector<HTMLCanvasElement>(
+        'canvas[aria-label="Součet složek · aproximace"]',
+      )!;
+      const [originalPeak] = excursions(original);
+      const [sumPeak] = excursions(sum);
+      expect(sumPeak / originalPeak).toBeCloseTo(
+        (rate * durationMs) / 1000 / (2 * 4096),
+        4,
+      );
+
+      await act(async () => {
+        mode.value = 'stacked';
+        mode.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const miniPlots = section.querySelectorAll<HTMLCanvasElement>(
+        '.wave-legend--stacked canvas',
+      );
+      expect(miniPlots).toHaveLength(2);
+      for (const canvas of miniPlots) {
+        expect(
+          canvas.closest('figure')?.querySelector('figcaption')?.textContent,
+        ).toContain('individuální automatické měřítko Y');
+        const [peak] = excursions(canvas);
+        expect(peak).toBeCloseTo(0.45, 4);
+      }
+    },
+  );
+
   it('přehraje pouze výřez a aproximaci ze stejných koeficientů jako graf', async () => {
     const rate = 32000;
     const frameCount = 1600;
