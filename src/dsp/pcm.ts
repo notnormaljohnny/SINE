@@ -6,7 +6,7 @@ export interface PcmSignal {
   readonly frameCount: number;
   readonly duration: number;
   readonly channels: readonly Float32Array[];
-  readonly source: 'microphone';
+  readonly source: 'microphone' | 'synthesis';
 }
 
 export function microphonePcm(buffer: AudioBuffer): PcmSignal {
@@ -44,7 +44,11 @@ export function microphonePcm(buffer: AudioBuffer): PcmSignal {
   return monoPcm(mono, sampleRate);
 }
 
-export function monoPcm(samples: Float32Array, sampleRate: number): PcmSignal {
+export function monoPcm(
+  samples: Float32Array,
+  sampleRate: number,
+  source: PcmSignal['source'] = 'microphone',
+): PcmSignal {
   const frameCount = samples.length;
   if (
     !Number.isFinite(sampleRate) ||
@@ -61,6 +65,6 @@ export function monoPcm(samples: Float32Array, sampleRate: number): PcmSignal {
     frameCount,
     duration: frameCount / sampleRate,
     channels: [samples],
-    source: 'microphone',
+    source,
   };
 }

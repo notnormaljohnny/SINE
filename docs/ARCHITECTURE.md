@@ -1,11 +1,13 @@
 # Architektura SINE
 
-Vstupní bod `src/main.tsx` připojí React k dokumentu. `App.tsx` skládá úvodní stránku s odkazem na funkční modul nahrávání. Verze se čte z `package.json`.
+Vstupní bod `src/main.tsx` připojí React k dokumentu. `App.tsx` sdílí stav rekordéru mezi záložkami pro nahrávání, spektrum a rozklad a spravuje přepínání zvukových experimentů. Verze se čte z `package.json`.
 
 ## Hranice modulů
 
 - `features/recorder` řídí průběh nahrávání a přehrávání.
 - `features/analyzer` zobrazí výsledky analýzy z DSP vrstvy.
+- `features/synthesizer` řídí ovládací prvky aditivní syntézy a používá stejnou funkci pro grafy i generování PCM.
+- `storage/recordings.ts` zprostředkuje lokální úložiště přes rozhraní nezávislé na Reactu.
 - `features/education` obsahuje výukový obsah a scénáře experimentů.
 - `features/assistant` zprostředkuje předem připravenou kontextovou nápovědu.
 
@@ -40,3 +42,9 @@ Výběr v časovém grafu pracuje s indexy PCM a je nezávislý na pozici přehr
 Rozklad aplikuje Hannovo okno na vybraný výřez a doplní nuly alespoň na 4096 bodů, případně na nejbližší vyšší mocninu dvou. Inverzní příspěvky vybraných FFT koeficientů skládají aproximaci oknovaného signálu. Sčítají se pouze zaškrtnuté složky. Původní výřez pro graf i poslech vychází z neoknovaného PCM. Přesnost závisí na délce výřezu, poloze tónů vůči FFT mřížce a obsahu signálu. Živé spektrum při přehrávání má nadále samostatné 4096bodové okno.
 
 Přehrávač srovnání vytváří jeden zdroj pro aktivní výřez a opakování řídí příznakem Web Audio. Do bufferu kopíruje stejná data, která používá graf. Oba výřezy mají společný strop amplitudy proti přebuzení a na kopii pro poslech se uplatní nejvýše půlmilisekundové přechody na krajích. Změna analyzovaného výběru nebo složek ukončí aktivní zdroj.
+
+## Záložky, syntéza a místní úložiště v 0.5.0
+
+Aplikace udržuje nastavení experimentů při změně záložky. Přechod pozastaví přehrávání celé nahrávky nebo ukončí poslech krátkého výřezu či syntézy. Pokud probíhá nahrávání nebo žádost o mikrofon, přechod ji zruší. Samostatné grafy a překryv používají společnou časovou osu. Výpočet syntézy převádí fázi na radiány a pro grafy i PCM používá stejnou sinusovou funkci. Jedno společné zeslabení omezuje součet amplitud na 0,8. Jen přehrávaná ukázka má na obou koncích 15 ms přechod.
+
+Úložiště zapisuje jedinou položku se vzorky Float32 a vzorkovací frekvencí. Čtení i změny čekají na dokončení transakce a požadavky v jedné instanci jdou postupně. Stav rekordéru odmítne pozdní načtení po uložení nebo smazání. Chyba zápisu nechá nahrávku v paměti a UI nabízí nový pokus. Vymazání se týká pouze položky nahrávky. Datová vrstva nemá závislost na Reactu. Všechny potřebné soubory se sestavují lokálně pro běh bez internetu z lokálního serveru a pro budoucí zabalení do Electronu.
