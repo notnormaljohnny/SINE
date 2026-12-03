@@ -1001,6 +1001,44 @@ describe('modul nahrávání v DOM', () => {
     },
   );
 
+  it('vysvětlí amplitudu FFT binu a neoznačí slabý tón nulou', async () => {
+    const rate = 32000;
+    const buffer = audioBuffer(3200, rate);
+    const signal = Float32Array.from(
+      { length: 3200 },
+      (_, frame) => 0.028 * Math.cos((2 * Math.PI * 500 * frame) / rate),
+    );
+    for (let channel = 0; channel < 2; channel++)
+      buffer.getChannelData(channel).set(signal);
+    decode.mockResolvedValueOnce(buffer);
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+
+    const section = container.querySelector('.fourier-section')!;
+    const duration = section.querySelector('select')!;
+    await act(async () => {
+      duration.value = '10';
+      duration.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const legend = section.querySelector('.wave-legend')!;
+    expect(legend.textContent).toContain('500 Hz · amplituda < 0,01 · fáze');
+    const explanation = Array.from(section.querySelectorAll('p')).find((p) =>
+      p.textContent?.includes('amplitudu příspěvku vybraného FFT binu'),
+    );
+    expect(explanation?.textContent).toContain(
+      'Délka úseku, Hannovo okno a doplnění nul',
+    );
+    expect(explanation?.textContent).toMatch(
+      /při 10, 50 a 100 ms různou zobrazenou amplitudu/,
+    );
+
+    await act(async () => {
+      duration.value = '100';
+      duration.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(legend.textContent).toContain('500 Hz · amplituda 0,01 · fáze');
+  });
+
   it('přehraje pouze výřez a aproximaci ze stejných koeficientů jako graf', async () => {
     const rate = 32000;
     const frameCount = 1600;

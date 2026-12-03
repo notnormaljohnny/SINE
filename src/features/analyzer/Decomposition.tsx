@@ -206,6 +206,13 @@ export default function Decomposition({
                 Zaškrtni složky, které chceš zahrnout do součtu. Fázi měříme od
                 začátku úseku vzhledem ke kosinusu.
               </p>
+              <p>
+                V seznamu vidíš amplitudu příspěvku vybraného FFT binu, tedy
+                jedné frekvence ve výpočtu. Může se lišit od amplitudy původního
+                tónu. Délka úseku, Hannovo okno a doplnění nul ovlivňují
+                velikost tohoto příspěvku. Stejný tón proto může mít při 10, 50
+                a 100 ms různou zobrazenou amplitudu, i když se nahrávka nemění.
+              </p>
               {!stacked && (
                 <WavePlot
                   traces={traces}
@@ -221,7 +228,11 @@ export default function Decomposition({
               >
                 {result.components.map(
                   ({ frequency, amplitude, phase }, index) => {
-                    const description = `${number.format(frequency)} Hz · amplituda ${number.format(amplitude)} · fáze ${number.format((phase * 180) / Math.PI)}°`;
+                    const amplitudeText =
+                      amplitude > 0 && amplitude < 0.01
+                        ? '< 0,01'
+                        : number.format(amplitude);
+                    const description = `${number.format(frequency)} Hz · amplituda ${amplitudeText} · fáze ${number.format((phase * 180) / Math.PI)}°`;
                     return (
                       <li key={frequency}>
                         <label>
