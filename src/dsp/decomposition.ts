@@ -60,15 +60,21 @@ export function decompose(
   }
 
   const components = bins.map((bin) => {
-    const phase = Math.atan2(coefficients[2 * bin + 1], coefficients[2 * bin]);
+    const real = coefficients[2 * bin];
+    const imaginary = coefficients[2 * bin + 1];
+    const phase = Math.atan2(imaginary, real);
+    // Invert the selected bins of the windowed signal without correcting Hann gain.
+    const amplitude =
+      (Math.hypot(real, imaginary) * (bin === 0 || bin === last ? 1 : 2)) /
+      size;
     const waveform = Float32Array.from(
       original,
       (_, frame) =>
-        amplitudes[bin] * Math.cos((2 * Math.PI * bin * frame) / size + phase),
+        amplitude * Math.cos((2 * Math.PI * bin * frame) / size + phase),
     );
     return {
       frequency: bin * binWidth,
-      amplitude: amplitudes[bin],
+      amplitude,
       phase,
       waveform,
     };

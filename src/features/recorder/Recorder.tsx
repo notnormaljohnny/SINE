@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { MAX_RECORDING_SECONDS } from '../../dsp/pcm';
 import Decomposition from '../analyzer/Decomposition';
 import Spectrum from '../analyzer/Spectrum';
+import { usePreviewPlayback } from '../analyzer/usePreviewPlayback';
 import Waveform from './Waveform';
 import { useRecorder } from './useRecorder';
 
@@ -32,6 +33,7 @@ export default function Recorder() {
     position,
     reset,
   } = useRecorder();
+  const previewPlayback = usePreviewPlayback();
   const section = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -76,7 +78,14 @@ export default function Recorder() {
         </p>
       )}
       <div className="recorder-controls">
-        <button type="button" onClick={record} disabled={busy}>
+        <button
+          type="button"
+          onClick={() => {
+            previewPlayback.stop();
+            void record();
+          }}
+          disabled={busy}
+        >
           {pcm ? 'Nahrát znovu' : 'Spustit nahrávání'}
         </button>
         {state.status === 'recording' && (
@@ -95,7 +104,11 @@ export default function Recorder() {
           <>
             <button
               type="button"
-              onClick={state.status === 'playing' ? pause : play}
+              onClick={() => {
+                previewPlayback.stop();
+                if (state.status === 'playing') pause();
+                else void play();
+              }}
             >
               {state.status === 'playing'
                 ? 'Pozastavit'
@@ -108,7 +121,13 @@ export default function Recorder() {
                 Zastavit přehrávání
               </button>
             )}
-            <button type="button" onClick={reset}>
+            <button
+              type="button"
+              onClick={() => {
+                previewPlayback.stop();
+                reset();
+              }}
+            >
               Smazat nahrávku
             </button>
           </>
@@ -138,7 +157,11 @@ export default function Recorder() {
             onSeek={seek}
           />
           <Spectrum pcm={pcm} offset={offset} position={position} />
-          <Decomposition pcm={pcm} />
+          <Decomposition
+            pcm={pcm}
+            preview={previewPlayback}
+            pauseRecordingPlayback={pause}
+          />
         </>
       )}
       {pcm && (

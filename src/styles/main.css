@@ -337,15 +337,19 @@ h1 {
   cursor: grabbing;
 }
 
-.analysis-position {
-  display: grid;
-  gap: 0.25rem;
-  margin-block-end: 1rem;
+.analysis-window:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
-.analysis-position input,
-.wave-legend input {
+.wave-legend input,
+.preview-controls input {
   accent-color: #8ceadc;
+}
+
+.preview-controls {
+  align-items: center;
+  margin-block-end: 1rem;
 }
 
 .waveform--compact canvas {

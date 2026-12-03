@@ -23,13 +23,13 @@ it('z FFT získá dvě frekvence, amplitudy a fáze vzhledem k začátku okna', 
   expect(result.components.map(({ frequency }) => frequency)).toEqual([
     440, 880,
   ]);
-  expect(result.components[0].amplitude).toBeCloseTo(0.5, 6);
+  expect(result.components[0].amplitude).toBeCloseTo(0.25, 6);
   expect(result.components[0].phase).toBeCloseTo(Math.PI / 3, 6);
-  expect(result.components[1].amplitude).toBeCloseTo(0.2, 6);
+  expect(result.components[1].amplitude).toBeCloseTo(0.1, 6);
   expect(result.components[1].phase).toBeCloseTo(-Math.PI / 4, 6);
   const sum = sumComponents(FFT_SIZE, result.components);
   for (const index of [0, 15, 54, 118, 513, FFT_SIZE - 1]) {
-    expect(sum[index]).toBeCloseTo(original[offset + index], 6);
+    expect(sum[index]).toBeCloseTo(original[offset + index] / 2, 6);
   }
   expect(samples).toEqual(original);
 });
@@ -44,11 +44,11 @@ it('zachová znaménka DC a Nyquistovy složky bez zdvojení', () => {
     rate / 2,
     0,
   ]);
-  expect(result.components[0].amplitude).toBeCloseTo(0.4, 6);
-  expect(result.components[1].amplitude).toBeCloseTo(0.2, 6);
+  expect(result.components[0].amplitude).toBeCloseTo(0.2, 6);
+  expect(result.components[1].amplitude).toBeCloseTo(0.1, 6);
   const sum = sumComponents(input.length, result.components);
-  expect(sum[0]).toBeCloseTo(-0.6, 6);
-  expect(sum[1]).toBeCloseTo(0.2, 6);
+  expect(sum[0]).toBeCloseTo(-0.3, 6);
+  expect(sum[1]).toBeCloseTo(0.1, 6);
 });
 
 it('ošetří ticho, krátké a neplatné nahrávky', () => {
@@ -82,7 +82,8 @@ it.each([10, 50, 100])(
     expect(start + length).toBe(samples.length);
     expect(result.original).toEqual(samples.subarray(start));
     expect(result.components[0].frequency).toBe(750);
-    expect(result.components[0].amplitude).toBeCloseTo(1, 3);
+    const size = Math.max(FFT_SIZE, 2 ** Math.ceil(Math.log2(length)));
+    expect(result.components[0].amplitude).toBeCloseTo(length / (2 * size), 3);
     expect(analysisFrames(100, sampleRate, ms)).toBe(100);
     expect(clampAnalysisStart(-100, samples.length, length)).toBe(0);
   },
@@ -102,5 +103,5 @@ it('součet používá jen vybrané složky a prázdný výběr dává nulový s
   expect(sumComponents(source.length, [])).toEqual(
     new Float32Array(source.length),
   );
-  expect(sumComponents(source.length, [first, second])[0]).toBeCloseTo(0.1, 6);
+  expect(sumComponents(source.length, [first, second])[0]).toBeCloseTo(0.05, 6);
 });

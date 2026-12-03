@@ -8,11 +8,24 @@ import {
 } from '../../dsp/decomposition';
 import type { PcmSignal } from '../../dsp/pcm';
 import Waveform from '../recorder/Waveform';
+import {
+  type PreviewKind,
+  type usePreviewPlayback,
+} from './usePreviewPlayback';
 
 const number = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 2 });
 const time = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
 
-export default function Decomposition({ pcm }: { pcm: PcmSignal }) {
+export default function Decomposition({
+  pcm,
+  preview,
+  pauseRecordingPlayback,
+}: {
+  pcm: PcmSignal;
+  preview: ReturnType<typeof usePreviewPlayback>;
+  pauseRecordingPlayback: () => void;
+}) {
+  const [loops, setLoops] = useState({ original: false, sum: false });
   const [durationMs, setDurationMs] = useState(50);
   const [start, setStart] = useState(0);
   const [limit, setLimit] = useState<3 | 4 | 5>(3);
@@ -24,8 +37,12 @@ export default function Decomposition({ pcm }: { pcm: PcmSignal }) {
   const { channels, sampleRate, frameCount } = pcm;
   const length = analysisFrames(frameCount, sampleRate, durationMs);
   const startFrame = clampAnalysisStart(start, frameCount, length);
-  const move = (frame: number) =>
-    setStart(clampAnalysisStart(frame, frameCount, length));
+  function move(frame: number) {
+    const next = clampAnalysisStart(frame, frameCount, length);
+    if (next === startFrame) return;
+    preview.stop();
+    setStart(next);
+  }
   const result = useMemo(
     () => decompose(channels[0], sampleRate, startFrame, length, limit),
     [channels, sampleRate, startFrame, length, limit],
@@ -45,29 +62,69 @@ export default function Decomposition({ pcm }: { pcm: PcmSignal }) {
       samples: waveform,
       color: WAVE_COLORS[index],
     })) ?? [];
-  const original = result
-    ? [{ samples: result.original, color: '#b8cbd7' }]
-    : [];
+  const original =
+    result?.original ?? channels[0].subarray(startFrame, startFrame + length);
   const summed = sum ? [{ samples: sum, color: '#f5cd7a' }] : [];
-  // Compare all plots on the same amplitude scale, even when checkboxes change.
-  let scale = 0.05;
-  for (const { samples } of original) {
-    for (const value of samples) scale = Math.max(scale, Math.abs(value));
-  }
-  scale = Math.max(
-    scale,
+  let peak = 0;
+  for (const value of original) peak = Math.max(peak, Math.abs(value));
+  // One shared ceiling, independent of which components are checked.
+  peak = Math.max(
+    peak,
     result?.components.reduce((total, { amplitude }) => total + amplitude, 0) ??
       0,
   );
+  const scale = Math.max(0.05, peak);
+  const gain = 1 / Math.max(1, peak);
   const interval = `${time.format(startFrame / sampleRate)}–${time.format((startFrame + length) / sampleRate)} s`;
   const plotDuration = (length - 1) / sampleRate;
+
+  function playbackControls(
+    kind: PreviewKind,
+    samples: Float32Array,
+    label: string,
+  ) {
+    const active = preview.active === kind;
+    return (
+      <div
+        className="recorder-controls preview-controls"
+        role="group"
+        aria-label={label}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            if (active) {
+              preview.stop();
+              return;
+            }
+            pauseRecordingPlayback();
+            void preview.play(kind, samples, sampleRate, loops[kind], gain);
+          }}
+        >
+          {active ? 'Zastavit' : 'Přehrát'}
+        </button>
+        <label>
+          <input
+            type="checkbox"
+            checked={loops[kind]}
+            onChange={(event) => {
+              const checked = event.currentTarget.checked;
+              setLoops({ ...loops, [kind]: checked });
+              preview.setLoop(kind, checked);
+            }}
+          />{' '}
+          Opakovat
+        </label>
+      </div>
+    );
+  }
 
   return (
     <section className="fourier-section" aria-labelledby="decomposition-title">
       <h3 id="decomposition-title">Fourierův rozklad nahrávky</h3>
       <p>
-        Kliknutím do časového grafu přesuň výběr. Obdélník můžeš také
-        přetáhnout. Pozici lze nastavit i posuvníkem pod grafem.
+        Kliknutím do časového grafu přesuň výběr. Obdélník můžeš také přetáhnout
+        nebo zaměřit tabulátorem a posouvat šipkami.
       </p>
       <div className="recorder-controls analysis-controls">
         <label>
@@ -76,6 +133,7 @@ export default function Decomposition({ pcm }: { pcm: PcmSignal }) {
             value={durationMs}
             onChange={(event) => {
               const ms = Number(event.currentTarget.value);
+              preview.stop();
               const nextLength = analysisFrames(frameCount, sampleRate, ms);
               setStart(
                 clampAnalysisStart(
@@ -98,7 +156,10 @@ export default function Decomposition({ pcm }: { pcm: PcmSignal }) {
             value={limit}
             onChange={(event) => {
               const value = Number(event.currentTarget.value);
-              if (value === 3 || value === 4 || value === 5) setLimit(value);
+              if (value === 3 || value === 4 || value === 5) {
+                preview.stop();
+                setLimit(value);
+              }
             }}
           >
             <option value={3}>3</option>
@@ -108,31 +169,19 @@ export default function Decomposition({ pcm }: { pcm: PcmSignal }) {
         </label>
       </div>
       <Waveform pcm={pcm} selection={{ start: startFrame, length, move }} />
-      <label className="analysis-position">
-        Začátek analyzovaného úseku
-        <input
-          type="range"
-          min={0}
-          max={frameCount - length}
-          step={1}
-          value={startFrame}
-          disabled={frameCount === length}
-          onChange={(event) => move(event.currentTarget.valueAsNumber)}
-          aria-valuetext={`${time.format(startFrame / sampleRate)} s`}
-        />
-      </label>
       <p>
         Vybraný úsek {interval} · {number.format((length / sampleRate) * 1000)}{' '}
         ms · {number.format(length)} vzorků
       </p>
+      <WavePlot
+        traces={[{ samples: original, color: '#b8cbd7' }]}
+        duration={plotDuration}
+        label="Původní úsek nahrávky"
+        scale={scale}
+      />
+      {playbackControls('original', original, 'Poslech původního úseku')}
       {result ? (
         <>
-          <WavePlot
-            traces={original}
-            duration={plotDuration}
-            label="Původní úsek nahrávky"
-            scale={scale}
-          />
           {traces.length ? (
             <>
               <label>
@@ -174,6 +223,7 @@ export default function Decomposition({ pcm }: { pcm: PcmSignal }) {
                             type="checkbox"
                             checked={!off?.includes(frequency)}
                             onChange={(event) => {
+                              preview.stop();
                               const frequencies = off ?? [];
                               setExcluded({
                                 result,
@@ -207,19 +257,30 @@ export default function Decomposition({ pcm }: { pcm: PcmSignal }) {
                   },
                 )}
               </ul>
+            </>
+          ) : (
+            <p>V tomto úseku nejsou výrazné složky.</p>
+          )}
+          {sum && (
+            <>
               <WavePlot
                 traces={summed}
                 duration={plotDuration}
                 label="Součet složek · aproximace"
                 scale={scale}
               />
+              {playbackControls('sum', sum, 'Poslech aproximace')}
             </>
-          ) : (
-            <p>V tomto úseku nejsou výrazné složky.</p>
           )}
         </>
       ) : (
         <p>Úsek je prázdný, neplatný nebo příliš krátký pro rozklad.</p>
+      )}
+      {preview.error && (
+        <p role="alert">
+          Výřez se nepodařilo přehrát. Zkontroluj zvukový výstup a zkus to
+          znovu.
+        </p>
       )}
       <p>
         Graf původního úseku i FFT vycházejí ze stejných vzorků. Hannovo okno
@@ -227,11 +288,10 @@ export default function Decomposition({ pcm }: { pcm: PcmSignal }) {
         rozlišit blízké tóny určuje hlavně skutečná délka úseku.
       </p>
       <p>
-        Pro součet používáme odhad amplitudy a fáze nejvýše několika
-        dominantních složek. Z blízkých špiček Hannova okna vybíráme jednu. Řeč
-        se v čase mění a obsahuje více frekvencí. Kvůli konečnému oknu a
-        omezenému počtu složek se součet může lišit od původního úseku i při
-        zaškrtnutí všech.
+        Aproximace sčítá vybrané FFT složky signálu po Hannově oknování. Z
+        blízkých špiček vybíráme jednu. Hlas má více složek, které se v čase
+        mění, proto může součet znít tišeji nebo mít jinou barvu. Oba výřezy při
+        poslechu používají stejné nastavení hlasitosti a krátké změkčení hran.
       </p>
     </section>
   );

@@ -201,7 +201,6 @@ export default function Waveform({
         {pcm && selection && (
           <div
             className="analysis-timeline"
-            aria-hidden="true"
             onPointerDown={(event) => moveSelection(event, true)}
             onPointerMove={(event) => moveSelection(event, false)}
             onLostPointerCapture={(event) => {
@@ -211,6 +210,31 @@ export default function Waveform({
           >
             <div
               className="analysis-window"
+              role="slider"
+              tabIndex={0}
+              aria-label="Začátek analyzovaného úseku"
+              aria-valuemin={0}
+              aria-valuemax={
+                (pcm.frameCount - selection.length) / pcm.sampleRate
+              }
+              aria-valuenow={selection.start / pcm.sampleRate}
+              aria-valuetext={`${formatSeconds.format(selection.start / pcm.sampleRate)} s`}
+              onKeyDown={(event) => {
+                const step = Math.max(1, Math.round(pcm.sampleRate / 1000));
+                const starts: Record<string, number> = {
+                  ArrowLeft: selection.start - step,
+                  ArrowDown: selection.start - step,
+                  ArrowRight: selection.start + step,
+                  ArrowUp: selection.start + step,
+                  PageDown: selection.start - selection.length,
+                  PageUp: selection.start + selection.length,
+                  Home: 0,
+                  End: pcm.frameCount - selection.length,
+                };
+                if (!Object.hasOwn(starts, event.key)) return;
+                event.preventDefault();
+                selection.move(starts[event.key]);
+              }}
               style={{
                 left: `${(100 * selection.start) / pcm.frameCount}%`,
                 width: `${(100 * selection.length) / pcm.frameCount}%`,

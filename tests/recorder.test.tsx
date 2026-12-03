@@ -67,6 +67,7 @@ const close = vi.fn();
 const decode = vi.fn();
 const makeBuffer = vi.fn(audioBuffer);
 const node = {
+  loop: false,
   onended: null as (() => void) | null,
   connect: vi.fn(),
   disconnect: vi.fn(),
@@ -507,6 +508,7 @@ describe('modul nahrávání v DOM', () => {
       class extends Context {
         createBufferSource() {
           const source = {
+            loop: false,
             onended: null,
             connect: vi.fn(),
             disconnect: vi.fn(),
@@ -820,7 +822,7 @@ describe('modul nahrávání v DOM', () => {
       section.querySelector<HTMLDivElement>('.analysis-timeline')!;
     const rectangle =
       section.querySelector<HTMLDivElement>('.analysis-window')!;
-    const slider = section.querySelector('input[type=range]')!;
+    expect(section.querySelector('input[type=range]')).toBeNull();
     vi.spyOn(timeline, 'getBoundingClientRect').mockReturnValue({
       left: 20,
       width: 100,
@@ -858,7 +860,7 @@ describe('modul nahrávání v DOM', () => {
 
     await pointer('pointerdown', 95);
     expect(rectangle.style.left).toBe('70%');
-    expect(slider.getAttribute('aria-valuetext')).toBe('0,7 s');
+    expect(rectangle.getAttribute('aria-valuetext')).toBe('0,7 s');
     expect(section.querySelector('.wave-legend')?.textContent).toMatch(
       /1.?000 Hz/,
     );
@@ -883,7 +885,7 @@ describe('modul nahrávání v DOM', () => {
       section.querySelector('.wave-legend--stacked li canvas'),
     ).not.toBeNull();
     const checkbox = section.querySelector<HTMLInputElement>(
-      'input[type=checkbox]',
+      '.wave-legend input[type=checkbox]',
     )!;
     const sum = section.querySelector<HTMLCanvasElement>(
       'canvas[aria-label="Součet složek · aproximace"]',
@@ -906,6 +908,171 @@ describe('modul nahrávání v DOM', () => {
     expect(drawing.lineTo.mock.calls.every(([, y]) => y === 50)).toBe(true);
     await act(async () => checkbox.click());
     expect(checkbox.checked).toBe(true);
+  });
+
+  it('přehraje pouze výřez a aproximaci ze stejných koeficientů jako graf', async () => {
+    const rate = 32000;
+    const frameCount = 1600;
+    const buffer = audioBuffer(2 * frameCount, rate);
+    const signal = Float32Array.from({ length: 2 * frameCount }, (_, frame) => {
+      const amplitude = frame < frameCount ? 0.1 : 0.5;
+      return (
+        amplitude * Math.cos((2 * Math.PI * 500 * frame) / rate) +
+        0.25 * Math.cos((2 * Math.PI * 1000 * frame) / rate)
+      );
+    });
+    for (let channel = 0; channel < 2; channel++)
+      buffer.getChannelData(channel).set(signal);
+    decode.mockResolvedValueOnce(buffer);
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    close.mockClear();
+    const rectangle = container.querySelector<HTMLElement>('.analysis-window')!;
+    const original = container.querySelector(
+      '[aria-label="Poslech původního úseku"]',
+    )!;
+    const sum = container.querySelector('[aria-label="Poslech aproximace"]')!;
+    const originalButton = original.querySelector('button')!;
+    const sumButton = sum.querySelector('button')!;
+    const originalLoop = original.querySelector<HTMLInputElement>('input')!;
+    const sumLoop = sum.querySelector<HTMLInputElement>('input')!;
+    const played = () =>
+      (node as typeof node & { buffer: AudioBuffer }).buffer.getChannelData(0);
+
+    async function key(value: string) {
+      await act(async () => {
+        const event = new KeyboardEvent('keydown', {
+          key: value,
+          bubbles: true,
+          cancelable: true,
+        });
+        rectangle.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+      });
+    }
+
+    rectangle.focus();
+    expect(document.activeElement).toBe(rectangle);
+    await key('ArrowRight');
+    expect(rectangle.getAttribute('aria-valuetext')).toBe('0,001 s');
+    await key('End');
+    expect(rectangle.getAttribute('aria-valuetext')).toBe('0,05 s');
+    expect(rectangle.style.left).toBe('50%');
+
+    await act(async () => originalLoop.click());
+    await act(async () => originalButton.click());
+    expect(node.loop).toBe(true);
+    expect(makeBuffer).toHaveBeenLastCalledWith(frameCount, rate);
+    expect(played().slice(16, -16)).toEqual(signal.slice(frameCount + 16, -16));
+    expect(played()[0]).toBe(0);
+    expect(Object.is(Math.abs(played()[frameCount - 1]), 0)).toBe(true);
+    expect(buffer.getChannelData(0)).toEqual(signal);
+
+    await act(async () => sumLoop.click());
+    await act(async () => sumButton.click());
+    expect(node.stop).toHaveBeenCalledOnce();
+    expect(node.stop.mock.invocationCallOrder[0]).toBeLessThan(
+      node.start.mock.invocationCallOrder[1],
+    );
+    expect(originalButton.textContent).toBe('Přehrát');
+    expect(sumButton.textContent).toBe('Zastavit');
+    expect(node.loop).toBe(true);
+    expect(makeBuffer).toHaveBeenLastCalledWith(frameCount, rate);
+    const inverseGain = frameCount / (2 * 4096);
+    for (const index of [32, 63, 101, 700]) {
+      expect(played()[index]).toBeCloseTo(
+        signal[frameCount + index] * inverseGain,
+        6,
+      );
+    }
+
+    await act(async () => sumLoop.click());
+    expect(node.loop).toBe(false);
+    expect(node.start).toHaveBeenCalledTimes(2);
+    const components = [
+      ...container.querySelectorAll<HTMLInputElement>('.wave-legend input'),
+    ];
+    expect(components).toHaveLength(2);
+    await act(async () => components[0].click());
+    expect(node.stop).toHaveBeenCalledTimes(2);
+    await act(async () => sumButton.click());
+    expect(played()[32]).toBeCloseTo(0.25 * inverseGain, 6);
+    await act(async () => components[1].click());
+    expect(sumButton.textContent).toBe('Přehrát');
+    await act(async () => sumButton.click());
+    expect(played().every((value) => value === 0)).toBe(true);
+
+    await key('Home');
+    expect(rectangle.style.left).toBe('0%');
+    expect(sumButton.textContent).toBe('Přehrát');
+    expect(node.stop).toHaveBeenCalledTimes(4);
+    await act(async () => originalButton.click());
+    await act(async () => originalButton.click());
+    expect(node.stop).toHaveBeenCalledTimes(5);
+    expect(node.disconnect).toHaveBeenCalledTimes(5);
+    expect(close).toHaveBeenCalledTimes(5);
+
+    await act(async () => originalButton.click());
+    const duration = container.querySelector<HTMLSelectElement>(
+      '.fourier-section select',
+    )!;
+    await act(async () => {
+      duration.value = '10';
+      duration.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(originalButton.textContent).toBe('Přehrát');
+    expect(node.stop).toHaveBeenCalledTimes(6);
+    await act(async () => originalButton.click());
+    expect(makeBuffer).toHaveBeenLastCalledWith(320, rate);
+    await click('Smazat nahrávku');
+    expect(node.stop).toHaveBeenCalledTimes(7);
+    expect(node.disconnect).toHaveBeenCalledTimes(7);
+    expect(close).toHaveBeenCalledTimes(7);
+  });
+
+  it('zruší rozběh poslechu při změně výřezu a uvolní kontext i při přirozeném konci', async () => {
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    let ready!: () => void;
+    resume.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          ready = resolve;
+        }),
+    );
+    close.mockClear();
+    const originalButton = container.querySelector<HTMLButtonElement>(
+      '[aria-label="Poslech původního úseku"] button',
+    )!;
+    await act(async () => originalButton.click());
+    const rectangle = container.querySelector('.analysis-window')!;
+    await act(async () => {
+      rectangle.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'End', bubbles: true }),
+      );
+    });
+    await act(async () => ready());
+    expect(node.start).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+    await act(async () => originalButton.click());
+    expect(node.start).toHaveBeenCalledOnce();
+    await act(async () => node.onended?.());
+    expect(originalButton.textContent).toBe('Přehrát');
+    expect(node.disconnect).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledTimes(2);
+    await click('Přehrát nahrávku');
+    await act(async () => originalButton.click());
+    expect(status()).toBe('Přehrávání je pozastavené.');
+    expect(node.stop).toHaveBeenCalledOnce();
+    await click('Pokračovat');
+    expect(originalButton.textContent).toBe('Přehrát');
+    expect(node.stop).toHaveBeenCalledTimes(2);
+    await act(async () => originalButton.click());
+    await act(async () => root?.unmount());
+    root = undefined;
+    expect(node.stop).toHaveBeenCalledTimes(4);
+    expect(node.disconnect).toHaveBeenCalledTimes(5);
+    expect(close).toHaveBeenCalledTimes(6);
   });
 
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {
