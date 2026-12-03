@@ -5,12 +5,13 @@ export const FFT_SIZE = 4096;
 export function createSpectrumAnalyzer(
   samples: Float32Array,
   sampleRate: number,
+  size = FFT_SIZE,
 ) {
-  const binWidth = sampleRate / FFT_SIZE;
+  const binWidth = sampleRate / size;
   if (!samples.length || !Number.isFinite(sampleRate) || binWidth <= 0)
     return null;
 
-  const frameCount = Math.min(samples.length, FFT_SIZE);
+  const frameCount = Math.min(samples.length, size);
   const window = new Float64Array(frameCount);
   let windowSum = 0;
   for (let frame = 0; frame < frameCount; frame++) {
@@ -23,12 +24,19 @@ export function createSpectrumAnalyzer(
     windowSum += weight;
   }
 
-  const fft = new FFT(FFT_SIZE);
-  const input = new Float64Array(FFT_SIZE);
-  const coefficients = new Float64Array(FFT_SIZE * 2);
-  const nyquistBin = FFT_SIZE / 2;
+  const fft = new FFT(size);
+  const input = new Float64Array(size);
+  const coefficients = new Float64Array(size * 2);
+  const nyquistBin = size / 2;
   const amplitudes = new Float64Array(nyquistBin + 1);
-  const result = { startFrame: -1, frameCount, binWidth, amplitudes };
+  // Interleaved complex coefficients of the windowed, zero-padded input.
+  const result = {
+    startFrame: -1,
+    frameCount,
+    binWidth,
+    amplitudes,
+    coefficients,
+  };
 
   // Each call returns a view into the same reusable result. Only the selected
   // window is read, and a repeated window can reuse its previous transform.

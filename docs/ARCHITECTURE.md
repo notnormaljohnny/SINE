@@ -6,7 +6,6 @@ Vstupní bod `src/main.tsx` připojí React k dokumentu. `App.tsx` skládá úvo
 
 - `features/recorder` řídí průběh nahrávání a přehrávání.
 - `features/analyzer` zobrazí výsledky analýzy z DSP vrstvy.
-- `features/synthesizer` spravuje parametry sinusových složek a předá je výpočtu a přehrávači.
 - `features/education` obsahuje výukový obsah a scénáře experimentů.
 - `features/assistant` zprostředkuje předem připravenou kontextovou nápovědu.
 
@@ -33,3 +32,11 @@ MediaRecorder je náhradní cesta, pokud AudioWorklet chybí nebo jeho inicializ
 AudioWorklet předává PCM po blocích přibližně 10 ms a hlavní vlákno je připojuje do jednoho předem alokovaného bufferu. Počet přijatých vzorků určuje polohu grafu i odpočet. Canvas kontroluje nové vzorky přes `requestAnimationFrame` a při změně dopočítá pouze nové minimum a maximum pro každý sloupec v rozlišení Canvasu. Při změně rozměrů znovu agreguje dosavadní data. Když se snímek opozdí, další snímek zpracuje celý dosud nevykreslený úsek. Odpočet se aktualizuje nezávisle po desetinách sekundy.
 
 Osa zůstává 0–5 s. U MediaRecorderu je živý náhled z analyzéru časově vzorkovaný a mezery může vynechat. Výsledný graf vychází z uloženého PCM. Svislé měřítko je vizuální a relativní vůči největší dosavadní špičce, se spodní mezí 0,001, aby nulový signál i velmi slabý šum zůstaly blízko středu.
+
+## Fourierův rozklad v 0.4.0
+
+Výběr v časovém grafu pracuje s indexy PCM a je nezávislý na pozici přehrávání. Délka 10, 50 nebo 100 ms se zaokrouhlí na nejbližší počet vzorků. Kratší nahrávka použije všechny dostupné vzorky. Při posunutí se celý výběr drží mezi začátkem a koncem nahrávky.
+
+Rozklad aplikuje Hannovo okno na vybraný výřez a doplní nuly alespoň na 4096 bodů, případně na nejbližší vyšší mocninu dvou. Inverzní příspěvky vybraných FFT koeficientů skládají aproximaci oknovaného signálu. Sčítají se pouze zaškrtnuté složky. Původní výřez pro graf i poslech vychází z neoknovaného PCM. Přesnost závisí na délce výřezu, poloze tónů vůči FFT mřížce a obsahu signálu. Živé spektrum při přehrávání má nadále samostatné 4096bodové okno.
+
+Přehrávač srovnání vytváří jeden zdroj pro aktivní výřez a opakování řídí příznakem Web Audio. Do bufferu kopíruje stejná data, která používá graf. Oba výřezy mají společný strop amplitudy proti přebuzení a na kopii pro poslech se uplatní nejvýše půlmilisekundové přechody na krajích. Změna analyzovaného výběru nebo složek ukončí aktivní zdroj.

@@ -27,9 +27,13 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.2.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a zůstává v paměti prohlížeče.
+Verze 0.4.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a zůstává v paměti prohlížeče.
 
 Při přehrávání záznamu sleduje spektrum aktuální úsek uloženého mono PCM. Používá až 4096 skutečných vzorků, Hannovo okno a logaritmickou osu od 20 Hz do 20 kHz nebo Nyquistovy frekvence. Osa amplitudy je v dBFS a časové vyhlazení ovlivňuje jen graf. Najetím nebo klepnutím na spektrum zjistíš hodnotu nejbližšího FFT binu. Kliknutím, přetažením nebo klávesnicí na časovém grafu posuneš přehrávací pozici. Při pauze lze pozici měnit bez spuštění zvuku. Krátký záznam má nižší skutečné frekvenční rozlišení i po doplnění nul pro FFT.
+
+Ve **Fourierově rozkladu nahrávky** zvol 10, 50 nebo 100 ms. Kliknutím do časového grafu, přetažením obdélníku nebo šipkami na zaměřeném obdélníku vyber úsek. Rozklad analyzuje přímo jeho vzorky. Složky lze překrýt nebo zobrazit v samostatných řádcích. Zaškrtávátka určují, které složky se sečtou. U grafů můžeš přehrát nebo opakovat původní úsek i součet. Součet používá vybrané FFT koeficienty po Hannově oknování, takže může znít tišeji nebo mít jinou barvu než originál. Obě ukázky mají stejné nastavení hlasitosti.
+
+Vlastní skládání a přehrávání ručně nastavených sinusoid je plánováno pro verzi 0.5.0.
 
 ## Ruční ověření nahrávání
 
@@ -38,7 +42,8 @@ Při přehrávání záznamu sleduje spektrum aktuální úsek uloženého mono 
 3. Pořiď další záznam a nech vypršet pět sekund. Výsledný počet vzorků na kanál nesmí překročit pětinásobek zobrazené vzorkovací frekvence.
 4. Přehraj záznam, zastav ho a ověř, že nové přehrání začne od začátku. Nech přehrávání i přirozeně doběhnout. Smaž záznam a ověř, že zmizely údaje i ovládání přehrávání.
 5. Zruš čekající žádost a teprve poté ji v prohlížeči potvrď. Mikrofon se musí uvolnit. Ověř také odchod ze stránky během záznamu a odpojení externího mikrofonu.
-6. Kroky zopakuj v Chrome, Edge, Firefoxu a Safari a na Androidu a iOS podle dostupnosti. Pro test na telefonu použij důvěryhodné HTTPS. Zkontroluj také ovládání klávesnicí, čtečku obrazovky a úzký displej.
+6. Pro Fourierův rozklad nahraj dva různé tóny po sobě. Přesuň výběr mezi tóny, ověř změnu frekvence, vystřídej všechny tři délky i oba režimy grafu a vypni složky v součtu. Poslechni si oba výřezy, zkus opakování a ověř, že po vypnutí všech složek je součet tichý.
+7. Kroky zopakuj v Chrome, Edge, Firefoxu a Safari a na Androidu a iOS podle dostupnosti. Pro test na telefonu použij důvěryhodné HTTPS. Zkontroluj také ovládání klávesnicí, čtečku obrazovky a úzký displej.
 
 ### Regresní kontrola na macOS
 

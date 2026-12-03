@@ -59,6 +59,9 @@ h1 {
 }
 
 .intro-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
   margin-top: 1rem;
 }
 
@@ -289,4 +292,71 @@ h1 {
   background: #f5cd7a;
   box-shadow: 0 0 0 1px #0c151c;
   transform: translate(-50%, -50%);
+}
+
+.fourier-section {
+  margin-block: 1.5rem;
+}
+
+.fourier-section p {
+  margin-block: 0.65rem;
+  max-width: 65ch;
+}
+
+.analysis-controls {
+  align-items: center;
+}
+
+.wave-legend {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  gap: 0.5rem 1rem;
+  padding: 0;
+}
+
+.analysis-timeline {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.analysis-window {
+  position: absolute;
+  box-sizing: border-box;
+  inset-block: 0;
+  outline: 1px solid #f5cd7a;
+  outline-offset: -1px;
+  min-inline-size: 1px;
+  background: rgb(245 205 122 / 28%);
+  cursor: grab;
+}
+
+.analysis-timeline:active .analysis-window {
+  cursor: grabbing;
+}
+
+.analysis-window:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.wave-legend input,
+.preview-controls input {
+  accent-color: #8ceadc;
+}
+
+.preview-controls {
+  align-items: center;
+  margin-block-end: 1rem;
+}
+
+.waveform--compact canvas {
+  height: clamp(4rem, 13vw, 6rem);
+}
+
+.wave-legend--stacked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }

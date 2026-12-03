@@ -4,6 +4,7 @@ export type PlaybackPosition = () => number | null;
 export interface PlaybackSession {
   position: PlaybackPosition;
   seek: (seconds: number) => void;
+  setLoop: (enabled: boolean) => void;
 }
 
 export async function playPcm(
@@ -11,6 +12,7 @@ export async function playPcm(
   signal: AbortSignal,
   initialOffset: () => number,
   onStart: (session: PlaybackSession) => void,
+  preview?: { loop: boolean; gain: number },
 ) {
   signal.throwIfAborted();
   const context = new AudioContext();
@@ -51,14 +53,33 @@ export async function playPcm(
       pcm.frameCount,
       pcm.sampleRate,
     );
-    pcm.channels.forEach((samples, index) =>
-      buffer.getChannelData(index).set(samples),
-    );
+    pcm.channels.forEach((samples, index) => {
+      const output = buffer.getChannelData(index);
+      output.set(samples);
+      if (!preview) return;
+      // Taper only the playback copy, for at most 0.5 ms at each boundary.
+      const last = samples.length - 1;
+      const fade = Math.min(
+        Math.round(pcm.sampleRate * 0.0005),
+        Math.floor(last / 2),
+      );
+      for (let frame = 0; frame <= last; frame++) {
+        const edge =
+          fade > 0 ? Math.min(1, frame / fade, (last - frame) / fade) : 1;
+        output[frame] *= preview.gain * edge;
+      }
+    });
 
     await new Promise<void>((resolve, reject) => {
       let started = 0;
       let offset = 0;
       finish = resolve;
+      let loop = preview?.loop ?? false;
+
+      function setLoop(enabled: boolean) {
+        loop = enabled;
+        if (source) source.loop = enabled;
+      }
 
       function seek(seconds: number) {
         disconnect(true);
@@ -72,6 +93,7 @@ export async function playPcm(
           const node = context.createBufferSource();
           source = node;
           node.buffer = buffer;
+          if (preview || loop) node.loop = loop;
           node.connect(context.destination);
           node.onended = () => {
             if (source !== node) return;
@@ -109,7 +131,7 @@ export async function playPcm(
       }
 
       seek(initialOffset());
-      if (source) onStart({ position, seek });
+      if (source) onStart({ position, seek, setLoop });
     });
   } finally {
     signal.removeEventListener('abort', onAbort);
