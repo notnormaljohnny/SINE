@@ -9,6 +9,7 @@ export default tseslint.config(
     files: ['desktop/**/*.mjs', 'scripts/**/*.mjs', 'tests/**/*.mjs'],
     languageOptions: {
       globals: {
+        AbortSignal: 'readonly',
         clearTimeout: 'readonly',
         console: 'readonly',
         fetch: 'readonly',

@@ -33,7 +33,12 @@ async function run(check) {
       stdio: ['ignore', 'ignore', 'inherit'],
     },
   );
-  const stopped = once(app, 'close');
+  const stopped = once(app, 'exit');
+  const deadline = setTimeout(() => {
+    console.error('Časový limit smoke testu Electronu vypršel.');
+    socket?.close();
+    app.kill('SIGKILL');
+  }, 50_000);
   let socket;
   try {
     const port = await waitFor(async () => {
@@ -43,15 +48,21 @@ async function run(check) {
     }, 'SINE neotevřelo lokální kanál pro smoke test.');
 
     const target = await waitFor(async () => {
-      const tabs = await fetch(`http://127.0.0.1:${port}/json/list`).then(
-        (response) => response.json(),
-      );
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      const tabs = await response.json();
       return tabs.find(
         (tab) => tab.type === 'page' && tab.url.startsWith('app://sine/'),
       );
     }, 'SINE nenačetlo lokální stránku.');
     socket = new WebSocket(target.webSocketDebuggerUrl);
-    await once(socket, 'open');
+    await Promise.race([
+      once(socket, 'open'),
+      delay(5000, undefined, { ref: false }).then(() => {
+        throw new Error('Kanál smoke testu se nepřipojil.');
+      }),
+    ]);
 
     let nextId = 0;
     async function send(method, params = {}) {
@@ -96,7 +107,11 @@ async function run(check) {
     await send('Page.enable');
     await send('Page.reload', { ignoreCache: true });
     await waitFor(
-      () => evaluate(`document.querySelector('h1')?.textContent === 'SINE'`),
+      () =>
+        evaluate(`performance.getEntriesByType('navigation')[0]?.type === 'reload' &&
+        document.querySelector('h1')?.textContent === 'SINE'`).catch(
+          () => false,
+        ),
       'SINE se nenačetlo bez sítě.',
     );
     assert.equal(await evaluate('navigator.onLine'), false);
@@ -110,13 +125,17 @@ async function run(check) {
       await evaluate("window.open('https://example.invalid/') === null"),
       true,
     );
+    console.log('Ověřen app://sine bez sítě, začíná kontrola záznamu.');
     await check(evaluate);
     socket.send(JSON.stringify({ id: ++nextId, method: 'Browser.close' }));
     await Promise.race([stopped, delay(3000, undefined, { ref: false })]);
   } finally {
+    clearTimeout(deadline);
     socket?.close();
-    await Promise.race([stopped, delay(3000, undefined, { ref: false })]);
+    await Promise.race([stopped, delay(2000, undefined, { ref: false })]);
     if (app.exitCode === null && app.signalCode === null) app.kill();
+    await Promise.race([stopped, delay(3000, undefined, { ref: false })]);
+    if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
     await stopped;
   }
 }
