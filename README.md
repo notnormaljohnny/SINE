@@ -27,13 +27,17 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.4.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a zůstává v paměti prohlížeče.
+Verze 0.5.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a ukládá se místně v prohlížeči.
 
 Při přehrávání záznamu sleduje spektrum aktuální úsek uloženého mono PCM. Používá až 4096 skutečných vzorků, Hannovo okno a logaritmickou osu od 20 Hz do 20 kHz nebo Nyquistovy frekvence. Osa amplitudy je v dBFS a časové vyhlazení ovlivňuje jen graf. Najetím nebo klepnutím na spektrum zjistíš hodnotu nejbližšího FFT binu. Kliknutím, přetažením nebo klávesnicí na časovém grafu posuneš přehrávací pozici. Při pauze lze pozici měnit bez spuštění zvuku. Krátký záznam má nižší skutečné frekvenční rozlišení i po doplnění nul pro FFT.
 
 Ve **Fourierově rozkladu nahrávky** zvol 10, 50 nebo 100 ms. Kliknutím do časového grafu, přetažením obdélníku nebo šipkami na zaměřeném obdélníku vyber úsek. Rozklad analyzuje přímo jeho vzorky. Složky lze překrýt nebo zobrazit v samostatných řádcích. Zaškrtávátka určují, které složky se sečtou. U grafů můžeš přehrát nebo opakovat původní úsek i součet. Součet používá vybrané FFT koeficienty po Hannově oknování, takže může znít tišeji nebo mít jinou barvu než originál. Obě ukázky mají stejné nastavení hlasitosti.
 
-Vlastní skládání a přehrávání ručně nastavených sinusoid je plánováno pro verzi 0.5.0.
+Rozhraní má tři záložky **Nahrávání a spektrum**, **Fourierův rozklad** a **Skládání vln**. První dvě sdílejí nahrávku. Ve třetí nastavíš frekvenci, amplitudu a fázi jedné až pěti sinusoid, zobrazíš jejich vlny a přehraješ součet. Přepnutí záložky zastaví zvuk a ponechá nastavení.
+
+SINE ukládá poslední mono nahrávku do IndexedDB pro tentýž prohlížeč a adresu aplikace. Nová nahrávka nahradí předchozí. **Smazat nahrávku** vyčistí paměť aplikace i její uloženou nahrávku. Soukromý režim, nastavení prohlížeče nebo vymazání jeho dat mohou ovlivnit dostupnost úložiště.
+
+Produkční soubory včetně AudioWorkletu lze servírovat lokálně bez internetu. Aplikace nepoužívá vzdálené služby ani síťová písma. U vzdáleně hostované verze musí být při otevření dostupné soubory aplikace. Electron je plánován pro 0.6.0.
 
 ## Ruční ověření nahrávání
 
@@ -43,7 +47,8 @@ Vlastní skládání a přehrávání ručně nastavených sinusoid je plánová
 4. Přehraj záznam, zastav ho a ověř, že nové přehrání začne od začátku. Nech přehrávání i přirozeně doběhnout. Smaž záznam a ověř, že zmizely údaje i ovládání přehrávání.
 5. Zruš čekající žádost a teprve poté ji v prohlížeči potvrď. Mikrofon se musí uvolnit. Ověř také odchod ze stránky během záznamu a odpojení externího mikrofonu.
 6. Pro Fourierův rozklad nahraj dva různé tóny po sobě. Přesuň výběr mezi tóny, ověř změnu frekvence, vystřídej všechny tři délky i oba režimy grafu a vypni složky v součtu. Poslechni si oba výřezy, zkus opakování a ověř, že po vypnutí všech složek je součet tichý.
-7. Kroky zopakuj v Chrome, Edge, Firefoxu a Safari a na Androidu a iOS podle dostupnosti. Pro test na telefonu použij důvěryhodné HTTPS. Zkontroluj také ovládání klávesnicí, čtečku obrazovky a úzký displej.
+7. Obnov stránku, přehraj obnovenou nahrávku a přepni na Fourierův rozklad. Potom nahrávku smaž a obnov stránku znovu. Rozklad má vyzvat k novému záznamu. Ve skládání vln změň fázi, přehraj součet a přepni záložku. Zvuk má skončit a nastavení zůstat.
+8. Kroky zopakuj v Chrome, Edge, Firefoxu a Safari a na Androidu a iOS podle dostupnosti. Pro test na telefonu použij důvěryhodné HTTPS. Zkontroluj také ovládání klávesnicí, čtečku obrazovky a úzký displej.
 
 ### Regresní kontrola na macOS
 
@@ -71,3 +76,7 @@ V Safari na macOS může během nahrávání nežádoucím způsobem kolísat hl
 ## Pravidla vývoje
 
 Pracuj v tematických větvích a před pull requestem spusť lokální kontroly. Změny závislostí ukládej spolu s lockfilem a prověř jejich licenci i známé zranitelnosti. Přístupové údaje nepatří do repozitáře ani do klientského kódu. Zásadní technická rozhodnutí zapisuj do `docs/DECISIONS.md`.
+
+## Licence
+
+SINE je bezplatný open-source projekt pod [licencí MIT](LICENSE). Produkční balík obsahuje vlastní licenci `LICENSE` i úplná příslušná oznámení v `THIRD_PARTY_LICENSES.txt`. Sestavení vychází z modulů přibalených do výsledného JavaScriptu a při nezkontrolované závislosti skončí chybou. Oba soubory patří i do případné desktopové distribuce.

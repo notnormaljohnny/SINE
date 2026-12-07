@@ -26,3 +26,9 @@
 1. **Rozklad nahrávky ve verzi 0.4.0.** Rozklad i detail časového grafu používají stejný výběr PCM. Doplnění nul zahustí frekvenční mřížku, skutečné rozlišení však určuje délka výběru.
 2. **Aproximace z dominantních složek.** Z blízkých špiček Hannova okna vybereme jednu a z její amplitudy a fáze odhadneme kosinusovou složku. Výsledný graf sčítá pouze zaškrtnuté složky.
 3. **Vlastní syntéza ve verzi 0.5.0.** Nastavování parametrů vlastních sinusoid, generování jejich PCM a jeho přehrávání jsou odložené do další etapy.
+
+## SINE-005
+
+1. **Záložky bez routeru.** Rekordér sdílí jeden stav s rozkladem a změna záložky ukončí skrytý zvuk. Nastavení experimentů zůstávají v paměti otevřené aplikace.
+2. **Jedna lokální nahrávka.** IndexedDB ukládá aktuální mono PCM a jeho vzorkovací frekvenci. Zápis a mazání potvrzuje dokončená transakce.
+3. **Aditivní syntéza.** Společná funkce řídí časové grafy i přehrávané PCM. Zeslabení používá stejný poměr pro všechny složky.

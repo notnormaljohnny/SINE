@@ -6,7 +6,7 @@ import {
   decompose,
   sumComponents,
 } from '../../dsp/decomposition';
-import type { PcmSignal } from '../../dsp/pcm';
+import { monoPcm, type PcmSignal } from '../../dsp/pcm';
 import Waveform from '../recorder/Waveform';
 import {
   type PreviewKind,
@@ -19,11 +19,9 @@ const time = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
 export default function Decomposition({
   pcm,
   preview,
-  pauseRecordingPlayback,
 }: {
   pcm: PcmSignal;
   preview: ReturnType<typeof usePreviewPlayback>;
-  pauseRecordingPlayback: () => void;
 }) {
   const [loops, setLoops] = useState({ original: false, sum: false });
   const [durationMs, setDurationMs] = useState(50);
@@ -84,7 +82,7 @@ export default function Decomposition({
   const plotDuration = (length - 1) / sampleRate;
 
   function playbackControls(
-    kind: PreviewKind,
+    kind: Exclude<PreviewKind, 'synthesis'>,
     samples: Float32Array,
     label: string,
   ) {
@@ -102,8 +100,10 @@ export default function Decomposition({
               preview.stop();
               return;
             }
-            pauseRecordingPlayback();
-            void preview.play(kind, samples, sampleRate, loops[kind], gain);
+            void preview.play(kind, monoPcm(samples, sampleRate), {
+              loop: loops[kind],
+              gain,
+            });
           }}
         >
           {active ? 'Zastavit' : 'Přehrát'}
@@ -126,7 +126,7 @@ export default function Decomposition({
 
   return (
     <section className="fourier-section" aria-labelledby="decomposition-title">
-      <h3 id="decomposition-title">Fourierův rozklad nahrávky</h3>
+      <h2 id="decomposition-title">Fourierův rozklad nahrávky</h2>
       <p>
         Kliknutím do časového grafu přesuň výběr. Obdélník můžeš také přetáhnout
         nebo zaměřit tabulátorem a posouvat šipkami.
@@ -213,6 +213,12 @@ export default function Decomposition({
                 velikost tohoto příspěvku. Stejný tón proto může mít při 10, 50
                 a 100 ms různou zobrazenou amplitudu, i když se nahrávka nemění.
               </p>
+              {stacked && (
+                <p>
+                  Samostatné grafy mají vlastní rozsahy osy Y. Stejně vysoké
+                  vlny mohou mít různé amplitudy.
+                </p>
+              )}
               {!stacked && (
                 <WavePlot
                   traces={traces}

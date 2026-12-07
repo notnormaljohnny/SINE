@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { playPcm, type PlaybackSession } from '../../audio/playback';
-import { monoPcm } from '../../dsp/pcm';
+import type { PcmSignal } from '../../dsp/pcm';
 
-export type PreviewKind = 'original' | 'sum';
+export type PreviewKind = 'original' | 'sum' | 'synthesis';
 
 export function usePreviewPlayback() {
   const operation = useRef<{
@@ -26,30 +26,28 @@ export function usePreviewPlayback() {
 
   async function play(
     kind: PreviewKind,
-    samples: Float32Array,
-    sampleRate: number,
-    loop: boolean,
-    gain: number,
+    pcm: PcmSignal,
+    options?: { loop: boolean; gain: number },
   ) {
     stop();
     const controller = new AbortController();
     const current: NonNullable<typeof operation.current> = {
       kind,
       controller,
-      loop,
+      loop: options?.loop ?? false,
     };
     operation.current = current;
     setActive(kind);
     try {
       await playPcm(
-        monoPcm(samples, sampleRate),
+        pcm,
         controller.signal,
         () => 0,
         (session) => {
           current.session = session;
-          session.setLoop(current.loop);
+          if (options) session.setLoop(current.loop);
         },
-        { loop, gain },
+        options,
       );
     } catch {
       if (!controller.signal.aborted) setError(true);

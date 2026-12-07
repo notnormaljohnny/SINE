@@ -1,10 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { MAX_RECORDING_SECONDS } from '../../dsp/pcm';
-import Decomposition from '../analyzer/Decomposition';
 import Spectrum from '../analyzer/Spectrum';
-import { usePreviewPlayback } from '../analyzer/usePreviewPlayback';
 import Waveform from './Waveform';
-import { useRecorder } from './useRecorder';
+import type { useRecorder } from './useRecorder';
 
 const statusText = {
   idle: 'Připraveno k nahrávání.',
@@ -20,7 +18,11 @@ const statusText = {
 const number = new Intl.NumberFormat('cs-CZ');
 const seconds = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 3 });
 
-export default function Recorder() {
+export default function Recorder({
+  recorder,
+}: {
+  recorder: ReturnType<typeof useRecorder>;
+}) {
   const {
     state,
     record,
@@ -32,8 +34,10 @@ export default function Recorder() {
     offset,
     position,
     reset,
-  } = useRecorder();
-  const previewPlayback = usePreviewPlayback();
+    storageState,
+    removeRecording,
+    retryStorage,
+  } = recorder;
   const section = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -63,13 +67,13 @@ export default function Recorder() {
     <section
       ref={section}
       className="recorder"
-      id="recorder"
       aria-labelledby="recorder-title"
     >
       <h2 id="recorder-title">Nahrávání mikrofonem</h2>
       <p>
         Mikrofon zachytí zvuk jako řadu vzorků. Nahrajte až pět sekund a
-        prozkoumejte, kolik vzorků vzniklo. Záznam zůstává v tomto prohlížeči.
+        prozkoumejte, kolik vzorků vzniklo. Nahrávka zůstává uložená pouze ve
+        vašem zařízení. Nikam ji neodesíláme.
       </p>
       <p role="status">{statusText[state.status]}</p>
       {state.status === 'error' && (
@@ -77,15 +81,41 @@ export default function Recorder() {
           {state.message}
         </p>
       )}
+      {storageState === 'loading' && <p>Kontroluji uloženou nahrávku…</p>}
+      {storageState === 'pending' && (
+        <p aria-live="polite">Aktualizuji místní úložiště…</p>
+      )}
+      {storageState === 'load-error' && (
+        <p role="alert">
+          Uloženou nahrávku se nepodařilo načíst. Nahrávání je stále dostupné.
+        </p>
+      )}
+      {storageState === 'save-error' && (
+        <p role="alert">
+          Nahrávku se nepodařilo uložit. Nový záznam je dostupný do zavření nebo
+          obnovení stránky. V úložišti může zůstat předchozí nahrávka.
+        </p>
+      )}
+      {storageState === 'delete-error' && (
+        <p role="alert">
+          Nahrávku se nepodařilo smazat z úložiště. Po obnovení se může znovu
+          načíst.
+        </p>
+      )}
       <div className="recorder-controls">
-        <button
-          type="button"
-          onClick={() => {
-            previewPlayback.stop();
-            void record();
-          }}
-          disabled={busy}
-        >
+        {storageState === 'load-error' && (
+          <button type="button" onClick={removeRecording} disabled={busy}>
+            Smazat uloženou nahrávku
+          </button>
+        )}
+        {(storageState === 'save-error' || storageState === 'delete-error') && (
+          <button type="button" onClick={retryStorage}>
+            {storageState === 'save-error'
+              ? 'Zkusit uložit znovu'
+              : 'Zkusit smazat znovu'}
+          </button>
+        )}
+        <button type="button" onClick={record} disabled={busy}>
           {pcm ? 'Nahrát znovu' : 'Spustit nahrávání'}
         </button>
         {state.status === 'recording' && (
@@ -105,7 +135,6 @@ export default function Recorder() {
             <button
               type="button"
               onClick={() => {
-                previewPlayback.stop();
                 if (state.status === 'playing') pause();
                 else void play();
               }}
@@ -121,13 +150,7 @@ export default function Recorder() {
                 Zastavit přehrávání
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                previewPlayback.stop();
-                reset();
-              }}
-            >
+            <button type="button" onClick={removeRecording}>
               Smazat nahrávku
             </button>
           </>
@@ -157,11 +180,6 @@ export default function Recorder() {
             onSeek={seek}
           />
           <Spectrum pcm={pcm} offset={offset} position={position} />
-          <Decomposition
-            pcm={pcm}
-            preview={previewPlayback}
-            pauseRecordingPlayback={pause}
-          />
         </>
       )}
       {pcm && (

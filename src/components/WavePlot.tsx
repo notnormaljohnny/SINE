@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 
 export const WAVE_COLORS = [
   '#8ceadc',
@@ -10,9 +10,18 @@ export const WAVE_COLORS = [
 const milliseconds = new Intl.NumberFormat('cs-CZ', {
   maximumFractionDigits: 2,
 });
+const amplitudeFill = 0.45;
+const amplitude = new Intl.NumberFormat('cs-CZ', {
+  maximumSignificantDigits: 4,
+});
+const smallAmplitude = new Intl.NumberFormat('cs-CZ', {
+  notation: 'scientific',
+  maximumSignificantDigits: 4,
+});
 interface Trace {
   samples: Float32Array;
   color: string;
+  lineWidth?: number;
 }
 
 export default function WavePlot({
@@ -30,22 +39,26 @@ export default function WavePlot({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const scaleDescription = useId();
+  const verticalScale = useMemo(() => {
+    if (scale !== undefined) return scale;
+    let peak = 0;
+    for (const { samples } of traces) {
+      for (const value of samples) peak = Math.max(peak, Math.abs(value));
+    }
+    return peak || 1;
+  }, [traces, scale]);
+  const axisLimit = verticalScale / (2 * amplitudeFill);
+  const limitLabel = (axisLimit < 0.001 ? smallAmplitude : amplitude).format(
+    axisLimit,
+  );
   const scaleLabel =
     scale === undefined
-      ? 'individuální automatické měřítko Y'
+      ? `individuální automatické měřítko Y · rozsah −${limitLabel} až +${limitLabel}`
       : 'společné měřítko Y';
   useEffect(() => {
     const canvas = ref.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
-
-    let peak = 0;
-    if (scale === undefined) {
-      for (const { samples } of traces) {
-        for (const value of samples) peak = Math.max(peak, Math.abs(value));
-      }
-    }
-    const verticalScale = scale ?? (peak || 1);
 
     const draw = () => {
       const ratio = window.devicePixelRatio || 1;
@@ -62,10 +75,11 @@ export default function WavePlot({
       context.stroke();
 
       const y = (value: number) =>
-        height / 2 - (value / verticalScale) * height * 0.45;
-      for (const { samples, color } of traces) {
+        height / 2 - (value / verticalScale) * height * amplitudeFill;
+      for (const { samples, color, lineWidth = 1 } of traces) {
         const columns = Math.min(width, samples.length);
         context.strokeStyle = color;
+        context.lineWidth = ratio * lineWidth;
         context.beginPath();
         for (let column = 0; column < columns; column++) {
           const start = Math.floor((column * samples.length) / columns);
@@ -88,7 +102,7 @@ export default function WavePlot({
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [traces, scale]);
+  }, [traces, verticalScale]);
 
   return (
     <figure className={compact ? 'waveform waveform--compact' : 'waveform'}>

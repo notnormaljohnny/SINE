@@ -3,9 +3,8 @@ import { Blob as NodeBlob } from 'node:buffer';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import Recorder from '../src/features/recorder/Recorder';
 import App from '../src/App';
-import { microphonePcm } from '../src/dsp/pcm';
+import { microphonePcm, monoPcm, type PcmSignal } from '../src/dsp/pcm';
 
 class Track extends EventTarget {
   readyState = 'live';
@@ -131,6 +130,26 @@ describe('modul nahrávání v DOM', () => {
   let getUserMedia: ReturnType<typeof vi.fn>;
   let container: HTMLDivElement;
   let root: Root | undefined;
+  let stored: PcmSignal | undefined;
+  const storage = {
+    load: vi.fn(async () => stored),
+    save: vi.fn(async (pcm: PcmSignal) => {
+      stored = pcm;
+    }),
+    remove: vi.fn(async () => {
+      stored = undefined;
+    }),
+  };
+
+  function render() {
+    return act(async () =>
+      root?.render(
+        <StrictMode>
+          <App storage={storage} />
+        </StrictMode>,
+      ),
+    );
+  }
 
   function status() {
     return container.querySelector('[role=status]')?.textContent;
@@ -138,7 +157,8 @@ describe('modul nahrávání v DOM', () => {
 
   function button(label: string) {
     const element = Array.from(container.querySelectorAll('button')).find(
-      (candidate) => candidate.textContent === label,
+      (candidate) =>
+        !candidate.closest('[hidden]') && candidate.textContent === label,
     );
     if (!element) throw new Error(`Chybí tlačítko: ${label}`);
     return element;
@@ -151,6 +171,7 @@ describe('modul nahrávání v DOM', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     resizeCallbacks.clear();
+    stored = undefined;
     audioTime = 0;
     outputTimestamp.mockReset();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -188,13 +209,7 @@ describe('modul nahrávání v DOM', () => {
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
-    await act(async () =>
-      root?.render(
-        <StrictMode>
-          <Recorder />
-        </StrictMode>,
-      ),
-    );
+    await render();
   });
 
   afterEach(async () => {
@@ -793,10 +808,29 @@ describe('modul nahrávání v DOM', () => {
     expect(tooltip.hidden).toBe(true);
   });
 
-  it('zobrazuje verzi 0.4.0 a nabízí pouze rozklad nahrávky', async () => {
-    await act(async () => root?.render(<App />));
-    expect(container.textContent).toContain('Vývojová verze 0.4.0');
-    expect(container.querySelector('#synthesis')).toBeNull();
+  it('zobrazuje verzi 0.5.0 a přepíná přístupné záložky klávesnicí', async () => {
+    expect(container.textContent).toContain('Vývojová verze 0.5.0');
+    const tabs = [
+      ...container.querySelectorAll<HTMLButtonElement>('[role=tab]'),
+    ];
+    tabs[0].focus();
+    await act(async () => {
+      tabs[0].dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+    });
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'true',
+      'false',
+    ]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
+    expect(container.querySelector('#fourier')?.hasAttribute('hidden')).toBe(
+      false,
+    );
+    await click('Přejít na nahrávání');
+    expect(document.activeElement).toBe(tabs[0]);
   });
 
   it('mění délku a polohu výřezu, znovu analyzuje PCM a přepíná grafy složek', async () => {
@@ -815,6 +849,7 @@ describe('modul nahrávání v DOM', () => {
     decode.mockResolvedValueOnce(buffer);
     await click('Spustit nahrávání');
     await click('Zastavit nahrávání');
+    await click('Fourierův rozklad');
 
     const section = container.querySelector('.fourier-section')!;
     const [duration, , mode] = section.querySelectorAll('select');
@@ -926,6 +961,7 @@ describe('modul nahrávání v DOM', () => {
       decode.mockResolvedValueOnce(buffer);
       await click('Spustit nahrávání');
       await click('Zastavit nahrávání');
+      await click('Fourierův rozklad');
 
       const section = container.querySelector('.fourier-section')!;
       const [duration, , mode] = section.querySelectorAll('select');
@@ -991,13 +1027,26 @@ describe('modul nahrávání v DOM', () => {
         '.wave-legend--stacked canvas',
       );
       expect(miniPlots).toHaveLength(2);
-      for (const canvas of miniPlots) {
-        expect(
-          canvas.closest('figure')?.querySelector('figcaption')?.textContent,
-        ).toContain('individuální automatické měřítko Y');
+      const expectedPeaks = [0.6, 0.15];
+      [...miniPlots].forEach((canvas, index) => {
+        const description = document.getElementById(
+          canvas.getAttribute('aria-describedby')!,
+        );
+        expect(description?.textContent).toContain(
+          'individuální automatické měřítko Y',
+        );
+        const limits = description?.textContent?.match(
+          /rozsah −([\d,]+) až \+([\d,]+)/,
+        );
+        expect(limits?.[1]).toBe(limits?.[2]);
+        const maximum = Number(limits?.[2]?.replace(',', '.'));
+        expect(maximum).toBeCloseTo(
+          (expectedPeaks[index] * rate * durationMs) / 1000 / (2 * 4096 * 0.9),
+          4,
+        );
         const [peak] = excursions(canvas);
         expect(peak).toBeCloseTo(0.45, 4);
-      }
+      });
     },
   );
 
@@ -1013,6 +1062,7 @@ describe('modul nahrávání v DOM', () => {
     decode.mockResolvedValueOnce(buffer);
     await click('Spustit nahrávání');
     await click('Zastavit nahrávání');
+    await click('Fourierův rozklad');
 
     const section = container.querySelector('.fourier-section')!;
     const duration = section.querySelector('select')!;
@@ -1055,6 +1105,7 @@ describe('modul nahrávání v DOM', () => {
     decode.mockResolvedValueOnce(buffer);
     await click('Spustit nahrávání');
     await click('Zastavit nahrávání');
+    await click('Fourierův rozklad');
     close.mockClear();
     const rectangle = container.querySelector<HTMLElement>('.analysis-window')!;
     const original = container.querySelector(
@@ -1153,6 +1204,7 @@ describe('modul nahrávání v DOM', () => {
     expect(node.stop).toHaveBeenCalledTimes(6);
     await act(async () => originalButton.click());
     expect(makeBuffer).toHaveBeenLastCalledWith(320, rate);
+    await click('Nahrávání a spektrum');
     await click('Smazat nahrávku');
     expect(node.stop).toHaveBeenCalledTimes(7);
     expect(node.disconnect).toHaveBeenCalledTimes(7);
@@ -1162,6 +1214,7 @@ describe('modul nahrávání v DOM', () => {
   it('zruší rozběh poslechu při změně výřezu a uvolní kontext i při přirozeném konci', async () => {
     await click('Spustit nahrávání');
     await click('Zastavit nahrávání');
+    await click('Fourierův rozklad');
     let ready!: () => void;
     resume.mockImplementationOnce(
       () =>
@@ -1189,19 +1242,292 @@ describe('modul nahrávání v DOM', () => {
     expect(originalButton.textContent).toBe('Přehrát');
     expect(node.disconnect).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledTimes(2);
+    await click('Nahrávání a spektrum');
     await click('Přehrát nahrávku');
+    await click('Fourierův rozklad');
     await act(async () => originalButton.click());
     expect(status()).toBe('Přehrávání je pozastavené.');
     expect(node.stop).toHaveBeenCalledOnce();
+    await click('Nahrávání a spektrum');
     await click('Pokračovat');
     expect(originalButton.textContent).toBe('Přehrát');
     expect(node.stop).toHaveBeenCalledTimes(2);
+    await click('Fourierův rozklad');
     await act(async () => originalButton.click());
     await act(async () => root?.unmount());
     root = undefined;
     expect(node.stop).toHaveBeenCalledTimes(4);
     expect(node.disconnect).toHaveBeenCalledTimes(5);
     expect(close).toHaveBeenCalledTimes(6);
+  });
+
+  it('synchronizuje frekvenci s posuvníkem a zachová poslední platnou hodnotu', async () => {
+    await click('Skládání vln');
+    const field = container.querySelector<HTMLInputElement>(
+      '.sine-controls input[type=number]',
+    )!;
+    const range = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Posuvník frekvence"]',
+    )!;
+    const setInputValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!;
+    async function enter(input: HTMLInputElement, value: string) {
+      await act(async () => {
+        setInputValue.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    expect(field.labels?.[0].textContent).toContain('Frekvence (Hz)');
+    expect(field.min).toBe('20');
+    expect(field.max).toBe('2000');
+    expect(range.getAttribute('aria-valuetext')).toBe('220 Hz');
+    await enter(field, '440');
+    expect(range.value).toBe('440');
+    await enter(range, '700');
+    expect(field.value).toBe('700');
+
+    for (const value of ['-440', '19', '2001', '400,5', '400.5', '']) {
+      await enter(field, value);
+      expect(range.value).toBe('700');
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      await act(async () =>
+        field.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+        ),
+      );
+      expect(field.value).toBe('700');
+      expect(field.getAttribute('aria-invalid')).toBe('false');
+    }
+    for (const bound of ['20', '2000']) {
+      await enter(field, bound);
+      expect(range.value).toBe(bound);
+      expect(range.getAttribute('aria-valuetext')).toBe(`${bound} Hz`);
+    }
+    field.focus();
+    await enter(field, '24001');
+    await act(async () => range.focus());
+    expect(document.activeElement).toBe(range);
+    expect(field.value).toBe('2000');
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('kreslí součet výrazně nad aktivními složkami a dovolí samostatné grafy', async () => {
+    await click('Skládání vln');
+    const synth = container.querySelector('#synthesis')!;
+    const graph = synth.querySelector<HTMLCanvasElement>(
+      'canvas[aria-label="Výsledný součet"]',
+    )!;
+    const select = synth.querySelector('select')!;
+    const fields = synth.querySelector('.sine-controls')!;
+    expect(
+      graph.compareDocumentPosition(button('Přehrát syntézu')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      button('Přehrát syntézu').compareDocumentPosition(fields) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    Object.defineProperties(graph, {
+      clientWidth: { value: 128 },
+      clientHeight: { value: 100 },
+    });
+    const widths: number[] = [];
+    drawing.stroke.mockImplementation(() =>
+      widths.push((drawing as unknown as CanvasRenderingContext2D).lineWidth),
+    );
+    function plottedWidths() {
+      widths.length = 0;
+      resizeCallbacks.get(graph)?.();
+      return widths.map((width) => width / widths[0]);
+    }
+
+    expect(plottedWidths()).toEqual([1, 3]);
+    await act(async () => {
+      select.value = 'overlay';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(plottedWidths()).toEqual([1, 1, 1, 3]);
+    const legend = synth.querySelector(
+      '[aria-label="Legenda hlavního grafu"]',
+    )!;
+    expect(legend.textContent).toMatch(/Výsledný součet.*220 Hz.*440 Hz/);
+    await act(async () =>
+      fields.querySelector<HTMLInputElement>('input[type=checkbox]')?.click(),
+    );
+    expect(plottedWidths()).toEqual([1, 1, 3]);
+    expect(legend.textContent).not.toContain('220 Hz');
+    const separate = synth.querySelector<HTMLInputElement>(
+      'input[type=checkbox]:not(.sine-controls input)',
+    )!;
+    await act(async () => separate.click());
+    expect(synth.querySelectorAll('.waveform--compact')).toHaveLength(1);
+    expect(
+      fields.compareDocumentPosition(separate) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    drawing.stroke.mockReset();
+  });
+
+  it('při přepínání zachová nahrávku a nastavení syntézy a zastaví skrytý zdroj', async () => {
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    await click('Skládání vln');
+    const synth = container.querySelector('#synthesis')!;
+    const graph = synth.querySelector<HTMLCanvasElement>(
+      'canvas[aria-label="Výsledný součet"]',
+    )!;
+    const fieldsets = () => synth.querySelectorAll('fieldset');
+    expect(fieldsets()).toHaveLength(2);
+    const frequencies = () =>
+      [...synth.querySelectorAll<HTMLInputElement>('input[type=number]')].map(
+        (input) => input.valueAsNumber,
+      );
+    expect(frequencies()).toEqual([220, 440]);
+    Object.defineProperties(graph, {
+      clientWidth: { value: 64 },
+      clientHeight: { value: 100 },
+    });
+    drawing.lineTo.mockClear();
+    resizeCallbacks.get(graph)?.();
+    const before = drawing.lineTo.mock.calls.slice();
+
+    await click('Přehrát syntézu');
+    expect(makeBuffer).toHaveBeenLastCalledWith(120000, 48000);
+    const played = (
+      node as typeof node & { buffer: AudioBuffer }
+    ).buffer.getChannelData(0);
+    expect(played[1200]).toBeCloseTo(
+      0.35 * Math.sin(2 * Math.PI * 220 * 0.025) +
+        0.25 * Math.sin(2 * Math.PI * 440 * 0.025),
+    );
+    await act(async () => fieldsets()[0].querySelector('input')?.click());
+    expect(node.stop).toHaveBeenCalledOnce();
+    expect(node.disconnect).toHaveBeenCalledOnce();
+    drawing.lineTo.mockClear();
+    resizeCallbacks.get(graph)?.();
+    expect(drawing.lineTo.mock.calls).not.toEqual(before);
+
+    await click('Přidat složku');
+    expect(fieldsets()).toHaveLength(3);
+    await act(async () => fieldsets()[0].querySelector('button')?.click());
+    await act(async () => fieldsets()[1].querySelector('button')?.click());
+    expect(fieldsets()).toHaveLength(1);
+    expect(fieldsets()[0].querySelector('button')?.disabled).toBe(true);
+    await click('Přehrát syntézu');
+    await click('Fourierův rozklad');
+    expect(node.stop).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('#decomposition-title')).not.toBeNull();
+    await click('Skládání vln');
+    expect(fieldsets()).toHaveLength(1);
+    expect(frequencies()).toEqual([440]);
+    await click('Nahrávání a spektrum');
+    expect(container.querySelector('#spectrum-title')).not.toBeNull();
+  });
+
+  async function reload() {
+    await act(async () => root?.unmount());
+    root = createRoot(container);
+    await render();
+  }
+
+  it('obnoví nahrávku, nahradí ji a po smazání ji znovu nenačte', async () => {
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    expect(stored?.frameCount).toBe(16001);
+    await reload();
+    expect(status()).toBe('Nahrávka je připravena.');
+    expect(container.querySelector('#spectrum-title')).not.toBeNull();
+    decode.mockResolvedValueOnce(audioBuffer(3200));
+    getUserMedia.mockResolvedValueOnce({ getTracks: () => [new Track()] });
+    await click('Nahrát znovu');
+    await click('Zastavit nahrávání');
+    expect(stored?.frameCount).toBe(3200);
+    await reload();
+    await click('Přehrát nahrávku');
+    expect(makeBuffer).toHaveBeenLastCalledWith(3200, 32000);
+    await click('Smazat nahrávku');
+    expect(storage.remove).toHaveBeenCalledOnce();
+    expect(node.stop).toHaveBeenCalledOnce();
+    expect(container.querySelector('#decomposition-title')).toBeNull();
+    await reload();
+    expect(container.querySelector('#spectrum-title')).toBeNull();
+  });
+
+  it('ignoruje pozdní načtení po nahrání a smazání', async () => {
+    const old = monoPcm(Float32Array.of(0.1, 0.2, 0.3), 32000);
+    let resolveOld!: (pcm: PcmSignal) => void;
+    const pending = new Promise<PcmSignal>((resolve) => {
+      resolveOld = resolve;
+    });
+    storage.load.mockReturnValueOnce(pending).mockReturnValueOnce(pending);
+    await reload();
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    await click('Smazat nahrávku');
+    await act(async () => resolveOld(old));
+    expect(status()).toBe('Připraveno k nahrávání.');
+    expect(container.querySelector('#spectrum-title')).toBeNull();
+  });
+
+  it('smaže poškozené PCM po chybě načtení a při selhání nabídne další pokus', async () => {
+    let saved: Float32Array | undefined = Float32Array.of(0.1, NaN, 0.3);
+    const load = async () => (saved ? monoPcm(saved, 32000) : undefined);
+    storage.load.mockImplementationOnce(load).mockImplementationOnce(load);
+    storage.remove.mockRejectedValueOnce(new Error('zápis zablokován'));
+    let finishDelete!: () => void;
+    storage.remove.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishDelete = () => {
+            saved = undefined;
+            resolve();
+          };
+        }),
+    );
+
+    await reload();
+    expect(container.querySelector('[role=alert]')?.textContent).toContain(
+      'nepodařilo načíst',
+    );
+    expect(container.querySelector('#spectrum-title')).toBeNull();
+    await click('Smazat uloženou nahrávku');
+    expect(container.querySelector('[role=alert]')?.textContent).toContain(
+      'nepodařilo smazat',
+    );
+    await click('Zkusit smazat znovu');
+    expect(container.textContent).toContain('Aktualizuji místní úložiště');
+    expect(container.textContent).not.toContain('Zkusit smazat znovu');
+    await act(async () => finishDelete());
+    expect(status()).toBe('Připraveno k nahrávání.');
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(storage.remove).toHaveBeenCalledTimes(2);
+    expect(saved).toBeUndefined();
+
+    storage.load.mockImplementationOnce(load).mockImplementationOnce(load);
+    await reload();
+    expect(status()).toBe('Připraveno k nahrávání.');
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(container.querySelector('#spectrum-title')).toBeNull();
+  });
+
+  it('ohlásí selhání úložiště, zachová nový záznam v paměti a umožní zkusit smazání znovu', async () => {
+    storage.save.mockRejectedValueOnce(new Error('kvóta'));
+    storage.remove.mockRejectedValueOnce(new Error('blokováno'));
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    expect(container.querySelector('[role=alert]')?.textContent).toContain(
+      'nepodařilo uložit',
+    );
+    expect(container.querySelector('#spectrum-title')).not.toBeNull();
+    await click('Smazat nahrávku');
+    expect(container.querySelector('[role=alert]')?.textContent).toContain(
+      'nepodařilo smazat',
+    );
+    await click('Zkusit smazat znovu');
+    expect(container.querySelector('[role=alert]')).toBeNull();
   });
 
   it('čeká na vědomý klik, zobrazí žádost a brání duplicitnímu přístupu', async () => {
