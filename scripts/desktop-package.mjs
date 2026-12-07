@@ -77,6 +77,9 @@ try {
       identityValidation: false,
       preAutoEntitlements: false,
       continueOnError: false,
+      // Local ad-hoc signatures have no Apple Team ID. Reserve hardened
+      // runtime signing for future Developer ID distribution.
+      optionsForFile: () => ({ hardenedRuntime: false }),
     },
   });
   const bundledApp = join(folder, 'SINE.app');

@@ -15,7 +15,8 @@ const executable = resolve(
 const manifest = JSON.parse(await readFile('package.json', 'utf8'));
 
 async function waitFor(getValue, description) {
-  for (let attempt = 0; attempt < 160; attempt++) {
+  const deadline = Date.now() + 16_000;
+  while (Date.now() < deadline) {
     const value = await getValue();
     if (value) return value;
     await delay(100);
@@ -28,7 +29,12 @@ async function run(check) {
   await rm(portFile, { force: true });
   const app = spawn(
     executable,
-    [`--user-data-dir=${profile}`, '--remote-debugging-port=0'],
+    [
+      `--user-data-dir=${profile}`,
+      '--remote-debugging-port=0',
+      '--proxy-server=http://127.0.0.1:9',
+      '--proxy-bypass-list=<-loopback>',
+    ],
     {
       stdio: ['ignore', 'ignore', 'inherit'],
     },
@@ -42,8 +48,10 @@ async function run(check) {
   let socket;
   try {
     const port = await waitFor(async () => {
-      if (app.exitCode !== null)
-        throw new Error(`SINE skončilo s kódem ${app.exitCode}.`);
+      if (app.exitCode !== null || app.signalCode !== null)
+        throw new Error(
+          `SINE skončilo před načtením (${app.exitCode ?? app.signalCode}).`,
+        );
       return (await readFile(portFile, 'utf8').catch(() => '')).split('\n')[0];
     }, 'SINE neotevřelo lokální kanál pro smoke test.');
 
@@ -97,25 +105,22 @@ async function run(check) {
       return result.value;
     }
 
-    await send('Network.enable');
-    await send('Network.emulateNetworkConditions', {
+    await waitFor(
+      () => evaluate(`document.querySelector('h1')?.textContent === 'SINE'`),
+      'SINE se nenačetlo bez dostupného proxy.',
+    );
+    await send('Network.overrideNetworkState', {
       offline: true,
       latency: 0,
       downloadThroughput: 0,
       uploadThroughput: 0,
     });
-    await send('Page.enable');
-    await send('Page.reload', { ignoreCache: true });
-    await waitFor(
-      () =>
-        evaluate(`performance.getEntriesByType('navigation')[0]?.type === 'reload' &&
-        document.querySelector('h1')?.textContent === 'SINE'`).catch(
-          () => false,
-        ),
-      'SINE se nenačetlo bez sítě.',
-    );
     assert.equal(await evaluate('navigator.onLine'), false);
     assert.equal(await evaluate('isSecureContext'), true);
+    assert.equal(
+      await evaluate('typeof navigator.mediaDevices.getUserMedia'),
+      'function',
+    );
     assert.equal(await evaluate('typeof require'), 'undefined');
     assert.equal(
       await evaluate("document.querySelector('.version')?.textContent"),
@@ -126,7 +131,7 @@ async function run(check) {
       true,
     );
     console.log('Ověřen app://sine bez sítě, začíná kontrola záznamu.');
-    await check(evaluate);
+    await check(evaluate, send);
     socket.send(JSON.stringify({ id: ++nextId, method: 'Browser.close' }));
     await Promise.race([stopped, delay(3000, undefined, { ref: false })]);
   } finally {
@@ -141,7 +146,7 @@ async function run(check) {
 }
 
 try {
-  await run(async (evaluate) => {
+  await run(async (evaluate, send) => {
     // Replace only the microphone with a 440 Hz test source. The packaged
     // renderer still executes its actual capture, worklet and IndexedDB code.
     await evaluate(`(() => {
@@ -179,6 +184,13 @@ try {
     assert.match(
       await evaluate("document.querySelector('.signal-details').textContent"),
       /Počet kanálů1/,
+    );
+    await send('Page.reload');
+    await waitFor(
+      () =>
+        evaluate(`performance.getEntriesByType('navigation')[0]?.type === 'reload' &&
+        Boolean(document.querySelector('#spectrum-title'))`).catch(() => false),
+      'Nahrávka po obnovení okna chybí.',
     );
   });
 
@@ -225,7 +237,7 @@ try {
     );
   });
   console.log(
-    'SINE funguje bez sítě: AudioWorklet, uložení, restart a smazání ověřeny se syntetickým vstupem.',
+    'SINE funguje bez sítě: AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
   );
 } finally {
   await rm(profile, { recursive: true, force: true });

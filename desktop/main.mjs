@@ -55,11 +55,12 @@ function openWindow() {
   });
   const contents = window.webContents;
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  contents.on('will-navigate', (event, url) => {
-    if (!canNavigate(url, entry)) event.preventDefault();
+  contents.on('will-frame-navigate', (event) => {
+    if (!event.isMainFrame || !canNavigate(event.url, entry))
+      event.preventDefault();
   });
-  contents.on('will-redirect', (event, url) => {
-    if (!canNavigate(url, entry)) event.preventDefault();
+  contents.on('will-redirect', (event) => {
+    if (!canNavigate(event.url, entry)) event.preventDefault();
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
   void window.loadURL(entry).catch(showStartupError);
