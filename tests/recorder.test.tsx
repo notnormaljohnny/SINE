@@ -808,8 +808,8 @@ describe('modul nahrávání v DOM', () => {
     expect(tooltip.hidden).toBe(true);
   });
 
-  it('zobrazuje verzi 0.5.0 a přepíná přístupné záložky klávesnicí', async () => {
-    expect(container.textContent).toContain('Vývojová verze 0.5.0');
+  it('zobrazuje verzi 0.6.0 a přepíná přístupné záložky klávesnicí', async () => {
+    expect(container.textContent).toContain('Vývojová verze 0.6.0');
     const tabs = [
       ...container.querySelectorAll<HTMLButtonElement>('[role=tab]'),
     ];

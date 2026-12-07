@@ -27,7 +27,7 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.5.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a ukládá se místně v prohlížeči.
+Verze 0.6.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a ukládá se místně v prohlížeči.
 
 Při přehrávání záznamu sleduje spektrum aktuální úsek uloženého mono PCM. Používá až 4096 skutečných vzorků, Hannovo okno a logaritmickou osu od 20 Hz do 20 kHz nebo Nyquistovy frekvence. Osa amplitudy je v dBFS a časové vyhlazení ovlivňuje jen graf. Najetím nebo klepnutím na spektrum zjistíš hodnotu nejbližšího FFT binu. Kliknutím, přetažením nebo klávesnicí na časovém grafu posuneš přehrávací pozici. Při pauze lze pozici měnit bez spuštění zvuku. Krátký záznam má nižší skutečné frekvenční rozlišení i po doplnění nul pro FFT.
 
@@ -37,7 +37,29 @@ Rozhraní má tři záložky **Nahrávání a spektrum**, **Fourierův rozklad**
 
 SINE ukládá poslední mono nahrávku do IndexedDB pro tentýž prohlížeč a adresu aplikace. Nová nahrávka nahradí předchozí. **Smazat nahrávku** vyčistí paměť aplikace i její uloženou nahrávku. Soukromý režim, nastavení prohlížeče nebo vymazání jeho dat mohou ovlivnit dostupnost úložiště.
 
-Produkční soubory včetně AudioWorkletu lze servírovat lokálně bez internetu. Aplikace nepoužívá vzdálené služby ani síťová písma. U vzdáleně hostované verze musí být při otevření dostupné soubory aplikace. Electron je plánován pro 0.6.0.
+Desktopová aplikace spouští všechny potřebné soubory včetně AudioWorkletu z místního balíku. Webová verze může běžet i z lokálního serveru.
+
+## Desktop pro macOS
+
+V již vytvořeném balíku otevři v Finderu **SINE.app**. Z obrazu **SINE.dmg** přesuň aplikaci do složky Aplikace. Pro běžný provoz stačí aplikace samotná. Node.js, prohlížeč a internet jsou potřeba jen podle zvoleného postupu vývoje nebo stažení balíčku.
+
+Příkazy pro sestavení na Macu s Node.js 24 a npm 11:
+
+| Příkaz                   | Výsledek                                                  |
+| ------------------------ | --------------------------------------------------------- |
+| `npm ci`                 | Instalace vývojových závislostí                           |
+| `npm run desktop:dev`    | Electron s lokálním Vite a odděleným vývojovým profilem   |
+| `npm run build`          | Produkční webové soubory v `dist/`                        |
+| `npm run desktop:build`  | `release/SINE-darwin-<arch>/SINE.app`                     |
+| `npm run desktop:dmg`    | Aplikace a obraz `release/SINE-0.6.0-macos-<arch>.dmg`    |
+| `npm run desktop:verify` | Kontrola podpisu, údajů aplikace a licencí v balíku       |
+| `npm run desktop:smoke`  | Ověření zabalené aplikace bez sítě se syntetickým vstupem |
+
+První sestavení stáhne Electron z jeho oficiální distribuce. Balík je testovací, podepsaný ad hoc bez placeného certifikátu a bez notarizace. Gatekeeper může staženou kopii na jiném Macu zablokovat. Případné omezení řeš běžným postupem macOS nebo použij vlastní lokální sestavení.
+
+Při první akci **Spustit nahrávání** může macOS zobrazit žádost o mikrofon. Po odmítnutí lze oprávnění změnit v **Nastavení systému → Soukromí a zabezpečení → Mikrofon** a SINE znovu spustit. Ruční kontrola zahrnuje povolení i odmítnutí na zabalené aplikaci a pořízení záznamu přes skutečný mikrofon.
+
+Nahrávka je v IndexedDB profilu SINE na originu `app://sine`. Profil vývojového Electronu a profil webového prohlížeče mají vlastní data.
 
 ## Ruční ověření nahrávání
 
