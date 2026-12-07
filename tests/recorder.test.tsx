@@ -1472,6 +1472,47 @@ describe('modul nahrávání v DOM', () => {
     expect(container.querySelector('#spectrum-title')).toBeNull();
   });
 
+  it('smaže poškozené PCM po chybě načtení a při selhání nabídne další pokus', async () => {
+    let saved: Float32Array | undefined = Float32Array.of(0.1, NaN, 0.3);
+    const load = async () => (saved ? monoPcm(saved, 32000) : undefined);
+    storage.load.mockImplementationOnce(load).mockImplementationOnce(load);
+    storage.remove.mockRejectedValueOnce(new Error('zápis zablokován'));
+    let finishDelete!: () => void;
+    storage.remove.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishDelete = () => {
+            saved = undefined;
+            resolve();
+          };
+        }),
+    );
+
+    await reload();
+    expect(container.querySelector('[role=alert]')?.textContent).toContain(
+      'nepodařilo načíst',
+    );
+    expect(container.querySelector('#spectrum-title')).toBeNull();
+    await click('Smazat uloženou nahrávku');
+    expect(container.querySelector('[role=alert]')?.textContent).toContain(
+      'nepodařilo smazat',
+    );
+    await click('Zkusit smazat znovu');
+    expect(container.textContent).toContain('Aktualizuji místní úložiště');
+    expect(container.textContent).not.toContain('Zkusit smazat znovu');
+    await act(async () => finishDelete());
+    expect(status()).toBe('Připraveno k nahrávání.');
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(storage.remove).toHaveBeenCalledTimes(2);
+    expect(saved).toBeUndefined();
+
+    storage.load.mockImplementationOnce(load).mockImplementationOnce(load);
+    await reload();
+    expect(status()).toBe('Připraveno k nahrávání.');
+    expect(container.querySelector('[role=alert]')).toBeNull();
+    expect(container.querySelector('#spectrum-title')).toBeNull();
+  });
+
   it('ohlásí selhání úložiště, zachová nový záznam v paměti a umožní zkusit smazání znovu', async () => {
     storage.save.mockRejectedValueOnce(new Error('kvóta'));
     storage.remove.mockRejectedValueOnce(new Error('blokováno'));

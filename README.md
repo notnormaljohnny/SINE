@@ -76,3 +76,7 @@ V Safari na macOS může během nahrávání nežádoucím způsobem kolísat hl
 ## Pravidla vývoje
 
 Pracuj v tematických větvích a před pull requestem spusť lokální kontroly. Změny závislostí ukládej spolu s lockfilem a prověř jejich licenci i známé zranitelnosti. Přístupové údaje nepatří do repozitáře ani do klientského kódu. Zásadní technická rozhodnutí zapisuj do `docs/DECISIONS.md`.
+
+## Licence
+
+SINE je bezplatný open-source projekt pod [licencí MIT](LICENSE). Produkční balík obsahuje vlastní licenci `LICENSE` i úplná příslušná oznámení v `THIRD_PARTY_LICENSES.txt`. Sestavení vychází z modulů přibalených do výsledného JavaScriptu a při nezkontrolované závislosti skončí chybou. Oba soubory patří i do případné desktopové distribuce.

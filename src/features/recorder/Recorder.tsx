@@ -103,6 +103,11 @@ export default function Recorder({
         </p>
       )}
       <div className="recorder-controls">
+        {storageState === 'load-error' && (
+          <button type="button" onClick={removeRecording} disabled={busy}>
+            Smazat uloženou nahrávku
+          </button>
+        )}
         {(storageState === 'save-error' || storageState === 'delete-error') && (
           <button type="button" onClick={retryStorage}>
             {storageState === 'save-error'
