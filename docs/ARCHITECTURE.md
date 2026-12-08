@@ -48,3 +48,9 @@ Přehrávač srovnání vytváří jeden zdroj pro aktivní výřez a opakován�
 Aplikace udržuje nastavení experimentů při změně záložky. Přechod pozastaví přehrávání celé nahrávky nebo ukončí poslech krátkého výřezu či syntézy. Pokud probíhá nahrávání nebo žádost o mikrofon, přechod ji zruší. Samostatné grafy a překryv používají společnou časovou osu. Výpočet syntézy převádí fázi na radiány a pro grafy i PCM používá stejnou sinusovou funkci. Jedno společné zeslabení omezuje součet amplitud na 0,8. Jen přehrávaná ukázka má na obou koncích 15 ms přechod.
 
 Úložiště zapisuje jedinou položku se vzorky Float32 a vzorkovací frekvencí. Čtení i změny čekají na dokončení transakce a požadavky v jedné instanci jdou postupně. Stav rekordéru odmítne pozdní načtení po uložení nebo smazání. Chyba zápisu nechá nahrávku v paměti a UI nabízí nový pokus. Vymazání se týká pouze položky nahrávky. Datová vrstva nemá závislost na Reactu. Všechny potřebné soubory se sestavují lokálně pro běh bez internetu z lokálního serveru a pro budoucí zabalení do Electronu.
+
+## Desktop v 0.6.0
+
+Electron main process vytvoří izolovaný a sandboxovaný renderer bez Node.js a preloadu. Produkční protokol `app://sine` servíruje soubory z distribučního adresáře uvnitř ASAR. Vrací přísnou CSP, session blokuje síťové a souborové požadavky a okno odmítá cizí navigaci i vyskakovací okna. Vývojový režim načítá pouze lokální Vite se samostatným profilem.
+
+Oprávnění je vyhrazeno hlavnímu rámci aplikace a mikrofonu. macOS používá žádost Electronu a český popis v Info.plist. AudioWorklet se načítá ze stejného originu jako renderer. Default session má trvalý profil a IndexedDB používá stabilní origin. Packager přenáší do macOS aplikace stávající webové licence a oficiální oznámení z distribučního archivu Electronu a Chromia.
