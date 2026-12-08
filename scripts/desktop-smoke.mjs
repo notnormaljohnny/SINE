@@ -168,12 +168,13 @@ try {
       document.querySelector('.recorder-controls button').click();
     })()`);
     await waitFor(
-      () => evaluate(`document.querySelector('progress')?.value < 4.9`),
+      () =>
+        evaluate(
+          `(() => { const progress = document.querySelector('progress'); return progress && progress.value < progress.max - 0.1; })()`,
+        ),
       'AudioWorklet nedodal skutečné PCM.',
     );
-    await evaluate(
-      `[...document.querySelectorAll('button')].find((button) => button.textContent === 'Zastavit nahrávání').click()`,
-    );
+    assert.equal(await evaluate("document.querySelector('progress').max"), 10);
     await waitFor(
       () =>
         evaluate(
@@ -185,6 +186,53 @@ try {
       await evaluate("document.querySelector('.signal-details').textContent"),
       /Počet kanálů1/,
     );
+    const details = await evaluate(`Array.from(
+      document.querySelectorAll('.signal-details dd'),
+      (item) => item.textContent,
+    )`);
+    const integer = (text) => Number(text.replace(/[^0-9]/g, ''));
+    assert.equal(details[0], '10 s');
+    assert.equal(integer(details[3]), 10 * integer(details[1]));
+
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 320,
+      height: 760,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await evaluate("document.querySelector('#tab-equalizer').click()");
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('#equalizer canvas')?.clientWidth > 0",
+        ),
+      'Ekvalizér nezobrazil spektrum na úzké obrazovce.',
+    );
+    assert.equal(
+      await evaluate('document.documentElement.scrollWidth <= 320'),
+      true,
+    );
+    await evaluate(`(() => {
+      const preset = document.querySelector('#equalizer select');
+      preset.value = '2';
+      preset.dispatchEvent(new Event('change', { bubbles: true }));
+      [...document.querySelectorAll('#equalizer button')]
+        .find((button) => button.textContent === 'Přehrát upravený zvuk').click();
+    })()`);
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#equalizer button[aria-pressed=true]')?.textContent",
+      ),
+      'Přehrát upravený zvuk',
+    );
+    await evaluate("document.querySelector('#tab-recorder').click()");
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#equalizer button[aria-pressed=true]')",
+      ),
+      null,
+    );
+    await send('Emulation.clearDeviceMetricsOverride');
     await send('Page.reload');
     await waitFor(
       () =>

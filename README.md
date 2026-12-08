@@ -27,13 +27,15 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.6.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše pět sekund a ukládá se místně v prohlížeči.
+Verze 0.7.0 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše deset sekund a ukládá se místně v prohlížeči.
 
 Při přehrávání záznamu sleduje spektrum aktuální úsek uloženého mono PCM. Používá až 4096 skutečných vzorků, Hannovo okno a logaritmickou osu od 20 Hz do 20 kHz nebo Nyquistovy frekvence. Osa amplitudy je v dBFS a časové vyhlazení ovlivňuje jen graf. Najetím nebo klepnutím na spektrum zjistíš hodnotu nejbližšího FFT binu. Kliknutím, přetažením nebo klávesnicí na časovém grafu posuneš přehrávací pozici. Při pauze lze pozici měnit bez spuštění zvuku. Krátký záznam má nižší skutečné frekvenční rozlišení i po doplnění nul pro FFT.
 
 Ve **Fourierově rozkladu nahrávky** zvol 10, 50 nebo 100 ms. Kliknutím do časového grafu, přetažením obdélníku nebo šipkami na zaměřeném obdélníku vyber úsek. Rozklad analyzuje přímo jeho vzorky. Složky lze překrýt nebo zobrazit v samostatných řádcích. Zaškrtávátka určují, které složky se sečtou. U grafů můžeš přehrát nebo opakovat původní úsek i součet. Součet používá vybrané FFT koeficienty po Hannově oknování, takže může znít tišeji nebo mít jinou barvu než originál. Obě ukázky mají stejné nastavení hlasitosti.
 
-Rozhraní má tři záložky **Nahrávání a spektrum**, **Fourierův rozklad** a **Skládání vln**. První dvě sdílejí nahrávku. Ve třetí nastavíš frekvenci, amplitudu a fázi jedné až pěti sinusoid, zobrazíš jejich vlny a přehraješ součet. Přepnutí záložky zastaví zvuk a ponechá nastavení.
+Rozhraní má čtyři záložky **Nahrávání a spektrum**, **Fourierův rozklad**, **Skládání vln** a **Ekvalizér**. Záznam sdílejí záložky Nahrávání a spektrum, Fourierův rozklad a Ekvalizér. Ve třetí nastavíš frekvenci, amplitudu a fázi jedné až pěti sinusoid, zobrazíš jejich vlny a přehraješ součet. Přepnutí záložky zastaví zvuk a ponechá nastavení.
+
+V **Ekvalizéru** lze nastavit basy u 250 Hz, středy okolo 1 kHz a výšky u 3 kHz v rozsahu ±12 dB. Předvolby Pod vodou, Vysílačka a Telefon ilustrují typické rozdíly v barvě zvuku. Původní i upravený zvuk lze poslouchat samostatně a porovnat jejich spektra na společné ose. Upravený graf se počítá přímo z PCM připraveného k poslechu, včetně případného společného zeslabení proti přebuzení. Úpravy se do uložené nahrávky nezapisují.
 
 SINE ukládá poslední mono nahrávku do IndexedDB pro tentýž prohlížeč a adresu aplikace. Nová nahrávka nahradí předchozí. **Smazat nahrávku** vyčistí paměť aplikace i její uloženou nahrávku. Soukromý režim, nastavení prohlížeče nebo vymazání jeho dat mohou ovlivnit dostupnost úložiště.
 
@@ -51,7 +53,7 @@ Příkazy pro sestavení na Macu s Node.js 24 a npm 11:
 | `npm run desktop:dev`    | Electron s lokálním Vite a odděleným vývojovým profilem   |
 | `npm run build`          | Produkční webové soubory v `dist/`                        |
 | `npm run desktop:build`  | `release/SINE-darwin-<arch>/SINE.app`                     |
-| `npm run desktop:dmg`    | Aplikace a obraz `release/SINE-0.6.0-macos-<arch>.dmg`    |
+| `npm run desktop:dmg`    | Aplikace a obraz `release/SINE-0.7.0-macos-<arch>.dmg`    |
 | `npm run desktop:verify` | Kontrola podpisu, údajů aplikace a licencí v balíku       |
 | `npm run desktop:smoke`  | Ověření zabalené aplikace bez sítě se syntetickým vstupem |
 
@@ -65,16 +67,20 @@ Nahrávka je v IndexedDB profilu SINE na originu `app://sine`. Profil vývojové
 
 1. Na localhostu nebo přes HTTPS otevři modul **Nahrávání mikrofonem**. Ověř, že prohlížeč vyžádá oprávnění až po kliknutí na **Spustit nahrávání**.
 2. Oprávnění nejprve zamítni a ověř českou chybu. Potom přístup povol v nastavení webu a nahraj krátkou řeč nebo tón. Ověř odpočet a ruční zastavení.
-3. Pořiď další záznam a nech vypršet pět sekund. Výsledný počet vzorků na kanál nesmí překročit pětinásobek zobrazené vzorkovací frekvence.
+3. Pořiď další záznam a nech vypršet deset sekund. Výsledný počet vzorků na kanál nesmí překročit desetinásobek zobrazené vzorkovací frekvence.
 4. Přehraj záznam, zastav ho a ověř, že nové přehrání začne od začátku. Nech přehrávání i přirozeně doběhnout. Smaž záznam a ověř, že zmizely údaje i ovládání přehrávání.
 5. Zruš čekající žádost a teprve poté ji v prohlížeči potvrď. Mikrofon se musí uvolnit. Ověř také odchod ze stránky během záznamu a odpojení externího mikrofonu.
 6. Pro Fourierův rozklad nahraj dva různé tóny po sobě. Přesuň výběr mezi tóny, ověř změnu frekvence, vystřídej všechny tři délky i oba režimy grafu a vypni složky v součtu. Poslechni si oba výřezy, zkus opakování a ověř, že po vypnutí všech složek je součet tichý.
 7. Obnov stránku, přehraj obnovenou nahrávku a přepni na Fourierův rozklad. Potom nahrávku smaž a obnov stránku znovu. Rozklad má vyzvat k novému záznamu. Ve skládání vln změň fázi, přehraj součet a přepni záložku. Zvuk má skončit a nastavení zůstat.
 8. Kroky zopakuj v Chrome, Edge, Firefoxu a Safari a na Androidu a iOS podle dostupnosti. Pro test na telefonu použij důvěryhodné HTTPS. Zkontroluj také ovládání klávesnicí, čtečku obrazovky a úzký displej.
 
+### Ruční ověření ekvalizéru
+
+Při ručním ověření ekvalizéru nahraj větu s výraznými sykavkami a krátkým hlubokým zvukem. Střídej původní a upravený poslech, vyzkoušej předvolby i šipky na posuvnících. Sleduj úbytek výšek v předvolbě Pod vodou. Přepnutí záložky má zastavit poslech a po návratu zachovat hodnoty. V úzkém okně zkontroluj popisky a levou hranu spektra. Kurzor má na hraně uvádět přibližně 20 Hz spolu s nejbližším viditelným FFT binem.
+
 ### Regresní kontrola na macOS
 
-- V prohlížeči na localhostu pořiď alespoň tři automaticky ukončené nahrávky. Střídej ticho, řeč a tlesknutí. Průběh se má postupně vykreslovat na ose 0–5 s, po jedné sekundě zhruba do první pětiny. Ověř, že je ticho blízko středové osy a tichá řeč je viditelná díky automatickému měřítku. Po ukončení má graf vycházet z celé nahrávky. Zapiš prohlížeč, verzi a skutečnou délku. Délka má být blízko pěti sekundám a případný opakovaný rozdíl kolem půl sekundy zaznamenej.
+- V prohlížeči na localhostu pořiď alespoň tři automaticky ukončené nahrávky. Střídej ticho, řeč a tlesknutí. Průběh se má postupně vykreslovat na ose 0–10 s, po jedné sekundě zhruba do první desetiny. Ověř, že je ticho blízko středové osy a tichá řeč je viditelná díky automatickému měřítku. Po ukončení má graf vycházet z celé nahrávky. Zapiš prohlížeč, verzi a skutečnou délku. S AudioWorkletem očekávej deset sekund a přesný počet vzorků. Náhradní MediaRecorder může v závislosti na prohlížeči a kodeku vrátit kratší záznam.
 - Při nastaveném stereo výstupu a vycentrovaném vyvážení macOS si poslechni konec záznamu přes reproduktory i sluchátka podle dostupnosti. Zvuk má zůstat uprostřed. Rozhraní má uvést jeden PCM kanál.
 - Opakuj s ručním zastavením a ověř, že po dokončení končí indikátor mikrofonu. Jakmile nahrávku smažeš, má zmizet i její graf.
 

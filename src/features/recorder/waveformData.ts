@@ -1,7 +1,7 @@
 export type Peak = { min: number; max: number };
 export const WAVEFORM_BINS = 250;
 
-// A column covers a fixed interval on the five-second sample axis.
+// A column covers a fixed interval on the live sample axis.
 export function createPcmEnvelope(totalFrames: number, columns: number) {
   const minimum = new Float32Array(columns).fill(Infinity);
   const maximum = new Float32Array(columns).fill(-Infinity);
