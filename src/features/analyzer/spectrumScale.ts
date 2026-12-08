@@ -92,3 +92,23 @@ export function tooltipTop(
     Math.min(plotHeight - height - TOOLTIP_INSET, preferred),
   );
 }
+
+export function spectrumY(amplitude: number, height: number) {
+  return Math.max(
+    0.5,
+    Math.min(height - 0.5, (toDbfs(amplitude) / MIN_DB) * height),
+  );
+}
+
+export function amplitudeAtFrequency(
+  levels: Float64Array,
+  hz: number,
+  binWidth: number,
+) {
+  const bin = hz / binWidth;
+  const lower = Math.floor(bin);
+  const fraction = bin - lower;
+  const a = levels[lower];
+  const b = levels[Math.min(lower + 1, levels.length - 1)];
+  return a + (b - a) * fraction;
+}

@@ -4,6 +4,7 @@ import type { PcmSignal } from '../../dsp/pcm';
 import { createSpectrumAnalyzer, FFT_SIZE } from '../../dsp/spectrum';
 
 import {
+  amplitudeAtFrequency,
   formatDbfs,
   formatFrequency,
   frequencyAt,
@@ -11,17 +12,10 @@ import {
   MIN_DB,
   MIN_HZ,
   nearestBin,
-  toDbfs,
+  spectrumY,
   tooltipHorizontal,
   tooltipTop,
 } from './spectrumScale';
-
-function spectrumY(amplitude: number, height: number) {
-  return Math.max(
-    0.5,
-    Math.min(height - 0.5, (toDbfs(amplitude) / MIN_DB) * height),
-  );
-}
 
 const SMOOTHING_MS = 70;
 const frequencies = [50, 100, 200, 500, 1000, 2000, 5000, 10000];
@@ -109,10 +103,6 @@ export default function Spectrum({
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       context.clearRect(0, 0, width, height);
-      if (xRatios[0] > 0) {
-        context.fillStyle = 'rgba(147, 177, 188, 0.10)';
-        context.fillRect(0, 0, xRatios[0] * width, height);
-      }
       context.lineWidth = ratio;
       context.strokeStyle = '#345360';
       context.beginPath();
@@ -138,7 +128,11 @@ export default function Spectrum({
       context.beginPath();
       let previousX = firstX;
       let previousY = spectrumY(levels[firstBin], height);
-      context.moveTo(previousX, previousY);
+      context.moveTo(
+        0,
+        spectrumY(amplitudeAtFrequency(levels, MIN_HZ, binWidth), height),
+      );
+      if (firstX > 0) context.lineTo(previousX, previousY);
       for (let index = 1; index < xRatios.length; index++) {
         const bin = firstBin + index;
         const x = xRatios[index] * width;
@@ -163,7 +157,7 @@ export default function Spectrum({
       context.strokeStyle = '#8ceadc';
       context.stroke();
       context.lineTo(lastX, baseline);
-      context.lineTo(firstX, baseline);
+      context.lineTo(0, baseline);
       context.closePath();
       context.fillStyle = 'rgba(95, 220, 202, 0.20)';
       context.fill();
@@ -332,7 +326,7 @@ export default function Spectrum({
           lastTimestamp === undefined
             ? 1
             : 1 - Math.exp(-(timestamp - lastTimestamp) / SMOOTHING_MS);
-        for (let bin = firstBin; bin <= lastBin; bin++) {
+        for (let bin = Math.floor(MIN_HZ / binWidth); bin <= lastBin; bin++) {
           view.levels[bin] +=
             alpha * (spectrum.amplitudes[bin] - view.levels[bin]);
         }
@@ -377,7 +371,7 @@ export default function Spectrum({
             Úsek má {format.format((analyzer.frameCount / sampleRate) * 1000)}{' '}
             ms. Rozestup bodů FFT je {format.format(analyzer.binWidth)} Hz. V
             basech jsou body na logaritmické ose řidší. Křivka je pouze graficky
-            spojuje a šedý okraj označuje úsek před prvním zobrazeným bodem.
+            spojuje. Na hranici 20 Hz je křivka dopočtená mezi sousedními body.
             {analyzer.frameCount < FFT_SIZE &&
               ' U krátkého úseku jsou amplituda a poloha špičky pouze odhady. Doplnění nul nezvyšuje rozlišení.'}
           </figcaption>

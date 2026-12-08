@@ -37,23 +37,25 @@ function worklet(limit: number, batchSize: number) {
   return { processor, messages };
 }
 
-it('počítá pouze skutečné snímky a skončí přesně po pěti sekundách PCM', () => {
+it('počítá pouze skutečné snímky a skončí přesně po deseti sekundách PCM', () => {
   const rate = 32000;
-  const { processor, messages } = worklet(5 * rate, 1700);
+  const { processor, messages } = worklet(10 * rate, 1700);
   expect(processor.process([[]])).toBe(true);
   const a = new Float32Array(137).fill(0.25);
   const b = new Float32Array(137).fill(-0.5);
-  for (let frame = 0; frame < 5 * rate; frame += a.length) {
-    expect(processor.process([[a, b]])).toBe(frame + a.length < 5 * rate);
+  for (let frame = 0; frame < 10 * rate; frame += a.length) {
+    expect(processor.process([[a, b]])).toBe(frame + a.length < 10 * rate);
   }
   expect(messages.at(-1)).toBe('done');
   const chunks = messages.filter((value) => value !== 'done');
   expect(chunks.reduce((total, chunk) => total + chunk.length, 0)).toBe(
-    5 * rate,
+    10 * rate,
   );
-  expect(chunks.at(-1)?.at(-1)).toBe(-0.125);
-  expect(monoPcm(new Float32Array(5 * rate), rate).duration).toBe(5);
-  expect(() => monoPcm(new Float32Array(5 * rate + 1), rate)).toThrow();
+  expect(
+    chunks.every((chunk) => chunk.every((sample) => sample === -0.125)),
+  ).toBe(true);
+  expect(monoPcm(new Float32Array(10 * rate), rate).duration).toBe(10);
+  expect(() => monoPcm(new Float32Array(10 * rate + 1), rate)).toThrow();
 });
 
 it('ruční stop předá poslední neúplný blok bez doplnění ticha', () => {

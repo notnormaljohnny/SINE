@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { version } from '../package.json';
 import Decomposition from './features/analyzer/Decomposition';
 import { usePreviewPlayback } from './features/analyzer/usePreviewPlayback';
+import Equalizer from './features/equalizer/Equalizer';
 import Recorder from './features/recorder/Recorder';
 import { useRecorder } from './features/recorder/useRecorder';
 import Synthesis from './features/synthesizer/Synthesis';
@@ -11,6 +12,7 @@ const tabs = [
   ['recorder', 'Nahrávání a spektrum'],
   ['fourier', 'Fourierův rozklad'],
   ['synthesis', 'Skládání vln'],
+  ['equalizer', 'Ekvalizér'],
 ] as const;
 
 export default function App({
@@ -22,6 +24,7 @@ export default function App({
   const preview = usePreviewPlayback();
   const [selected, setSelected] = useState(0);
   const [openedSynthesis, setOpenedSynthesis] = useState(false);
+  const [openedEqualizer, setOpenedEqualizer] = useState(false);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const pcm = 'pcm' in recorder.state ? recorder.state.pcm : undefined;
 
@@ -39,6 +42,7 @@ export default function App({
     )
       recorder.reset();
     if (tabs[index][0] === 'synthesis') setOpenedSynthesis(true);
+    if (tabs[index][0] === 'equalizer') setOpenedEqualizer(true);
     setSelected(index);
   }
 
@@ -136,6 +140,23 @@ export default function App({
         hidden={selected !== 2}
       >
         {openedSynthesis && <Synthesis preview={preview} />}
+      </div>
+      <div
+        id="equalizer"
+        role="tabpanel"
+        aria-labelledby="tab-equalizer"
+        hidden={selected !== 3}
+      >
+        {openedEqualizer && (
+          <Equalizer
+            pcm={pcm}
+            preview={preview}
+            onGoToRecording={() => {
+              select(0);
+              buttons.current[0]?.focus();
+            }}
+          />
+        )}
       </div>
     </main>
   );

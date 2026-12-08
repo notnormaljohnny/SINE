@@ -10,6 +10,7 @@ test('zobrazuje verzi a funkční navigaci k nahrávání', () => {
   expect(page).toContain('aria-controls="recorder"');
   expect(page).toContain('aria-controls="fourier"');
   expect(page).toContain('aria-controls="synthesis"');
+  expect(page).toContain('aria-controls="equalizer"');
   expect(page).toContain('id="recorder"');
   expect(page).not.toContain('Plánováno');
 });

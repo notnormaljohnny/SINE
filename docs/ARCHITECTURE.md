@@ -15,7 +15,7 @@ Funkční moduly smějí využívat prezentační komponenty, audio vrstvu, DSP 
 
 ## Audio, soukromí a kompatibilita
 
-Přístup k mikrofonu vyžádej až po akci uživatele a počítej s odmítnutím oprávnění i nedostupným zařízením. Při ukončení nebo chybě zastav stopy a uvolni prostředky. Nahrávka má mít nejvýše pět sekund. Při importu ověř velikost, podporovaný formát a po dekódování délku. Audio zpracovávej lokálně. Detekuj dostupnost potřebných API a formátů, zejména na mobilních prohlížečích.
+Přístup k mikrofonu vyžádej až po akci uživatele a počítej s odmítnutím oprávnění i nedostupným zařízením. Při ukončení nebo chybě zastav stopy a uvolni prostředky. Nahrávka má mít nejvýše deset sekund. Při importu ověř velikost, podporovaný formát a po dekódování délku. Audio zpracovávej lokálně. Detekuj dostupnost potřebných API a formátů, zejména na mobilních prohlížečích.
 
 ## DSP a výkon
 
@@ -25,15 +25,15 @@ Rozhraní DSP musí uvádět jednotky a vzorkovací frekvenci. Testuj známé si
 
 Kliknutí zahájí aktivaci Web Audio a žádost pouze o mikrofon. Mono je preference vstupu. U voleb AGC, potlačení šumu a ozvěny, které prohlížeč zná, aplikace nejprve požaduje vypnutí pomocí `exact: false`. Pokud zařízení těmto omezením nevyhoví, opakuje žádost s `ideal: false`. Nastavení viditelná pro web nezaručují vypnutí zpracování v systému či zařízení. `AbortController` řídí zrušení a pozdě získaný stream se uvolní.
 
-Hlavní cesta používá `AudioWorklet`. Procesor čte PCM bloky z mikrofonního uzlu, průměruje dostupné kanály a zastaví sběr po `floor(5 × sampleRate)` skutečně přijatých vzorcích nebo po ručním zastavení. Poslední rozpracovaný blok odešle před dokončením. Výstupní audio uzel má tichý výstup a spojení s destinací pouze udržuje graf aktivní. PCM používá skutečnou frekvenci audio kontextu, nikoli požadovanou frekvenci zařízení. Délka je počet vzorků dělený touto frekvencí. Čekání na start ani mezery, kdy procesor nedostane vstupní data, nevytvářejí doplněné vzorky.
+Hlavní cesta používá `AudioWorklet`. Procesor čte PCM bloky z mikrofonního uzlu, průměruje dostupné kanály a zastaví sběr po `floor(10 × sampleRate)` skutečně přijatých vzorcích nebo po ručním zastavení. Poslední rozpracovaný blok odešle před dokončením. Výstupní audio uzel má tichý výstup a spojení s destinací pouze udržuje graf aktivní. PCM používá skutečnou frekvenci audio kontextu, nikoli požadovanou frekvenci zařízení. Délka je počet vzorků dělený touto frekvencí. Čekání na start ani mezery, kdy procesor nedostane vstupní data, nevytvářejí doplněné vzorky.
 
 Při chybě nebo odpojení zařízení se záznam ukončí s chybou. Dokončení i zrušení odpojí uzly, zavře port a audio kontext a uvolní mikrofonní stopy. Přehrávač načítá původní mono PCM bez úpravy hlasitosti.
 
-MediaRecorder je náhradní cesta, pokud AudioWorklet chybí nebo jeho inicializace selže před připojením mikrofonního zdroje. UI zobrazí přípravu až do prvního PCM bloku nebo události `start` MediaRecorderu. Zrušení během přípravy uvolní vstup a audio kontext. Časovač běží od jeho události `start`, poslední blok se zpracuje před uvolněním stop a dekódování poskytne skutečné PCM. Kodek, případné převzorkování a odlišné časování prohlížeče mohou ovlivnit délku. Test na MacBooku ukázal 4,3–4,7 s po uplynutí časovače. Bez časové stopy prohlížeče a původního zakódovaného záznamu nelze určit, zda tato odchylka vznikala při náběhu vstupu, kódování nebo dekódování. Přímý sběr odstraňuje rozdíl mezi časovačem a počtem přijatých vzorků i závislost na kodeku.
+MediaRecorder je náhradní cesta, pokud AudioWorklet chybí nebo jeho inicializace selže před připojením mikrofonního zdroje. UI zobrazí přípravu až do prvního PCM bloku nebo události `start` MediaRecorderu. Zrušení během přípravy uvolní vstup a audio kontext. Časovač běží od jeho události `start`, poslední blok se zpracuje před uvolněním stop a dekódování poskytne skutečné PCM. Kodek, případné převzorkování a odlišné časování prohlížeče mohou ovlivnit délku. Při dřívějším pětisekundovém limitu test na MacBooku naměřil 4,3–4,7 s. Bez časové stopy prohlížeče a původního zakódovaného záznamu nelze určit, zda tato odchylka vznikala při náběhu vstupu, kódování nebo dekódování. Přímý sběr odstraňuje rozdíl mezi časovačem a počtem přijatých vzorků i závislost na kodeku.
 
 AudioWorklet předává PCM po blocích přibližně 10 ms a hlavní vlákno je připojuje do jednoho předem alokovaného bufferu. Počet přijatých vzorků určuje polohu grafu i odpočet. Canvas kontroluje nové vzorky přes `requestAnimationFrame` a při změně dopočítá pouze nové minimum a maximum pro každý sloupec v rozlišení Canvasu. Při změně rozměrů znovu agreguje dosavadní data. Když se snímek opozdí, další snímek zpracuje celý dosud nevykreslený úsek. Odpočet se aktualizuje nezávisle po desetinách sekundy.
 
-Osa zůstává 0–5 s. U MediaRecorderu je živý náhled z analyzéru časově vzorkovaný a mezery může vynechat. Výsledný graf vychází z uloženého PCM. Svislé měřítko je vizuální a relativní vůči největší dosavadní špičce, se spodní mezí 0,001, aby nulový signál i velmi slabý šum zůstaly blízko středu.
+Živá osa má rozsah 0–10 s. U MediaRecorderu je živý náhled z analyzéru časově vzorkovaný a mezery může vynechat. Výsledný graf vychází z uloženého PCM. Svislé měřítko je vizuální a relativní vůči největší dosavadní špičce, se spodní mezí 0,001, aby nulový signál i velmi slabý šum zůstaly blízko středu.
 
 ## Fourierův rozklad v 0.4.0
 
@@ -54,3 +54,11 @@ Aplikace udržuje nastavení experimentů při změně záložky. Přechod pozas
 Electron main process vytvoří izolovaný a sandboxovaný renderer bez Node.js a preloadu. Produkční protokol `app://sine` servíruje soubory z distribučního adresáře uvnitř ASAR. Vrací přísnou CSP, session blokuje síťové a souborové požadavky a okno odmítá cizí navigaci i vyskakovací okna. Vývojový režim načítá pouze lokální Vite se samostatným profilem.
 
 Oprávnění je vyhrazeno hlavnímu rámci aplikace a mikrofonu. macOS používá žádost Electronu a český popis v Info.plist. AudioWorklet se načítá ze stejného originu jako renderer. Default session má trvalý profil a IndexedDB používá stabilní origin. Packager přenáší do macOS aplikace stávající webové licence a oficiální oznámení z distribučního archivu Electronu a Chromia.
+
+## Ekvalizér v 0.7.0
+
+Tři kaskádované biquady podle [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/) zpracují kopii mono PCM v původní vzorkovací frekvenci. Dolní a horní police používají mezní frekvence 250 Hz a 3 kHz se sklonem S = 1. Středový filtr má vrchol při 1 kHz a Q = 0,7. Pásmo na Nyquistově frekvenci nebo výše se vynechá.
+
+Pokud výstupní špička přesáhne plný rozsah, celá kopie se zeslabí jedním koeficientem na špičku 0,98. Tentýž buffer používá sdílený přehrávač i porovnání spekter. Porovnání vezme RMS amplitud každého FFT binu z Hannových oken až po 4096 vzorcích rovnoměrně rozmístěných napříč nahrávkou. Logaritmický graf používá společnou osu dBFS. Na levém okraji při 20 Hz vykreslí interpolaci mezi dvěma sousedními body FFT. Sonda v grafu rekordéru dál uvádí skutečný viditelný bin.
+
+Limit nahrávky se zvýšil na deset sekund. IndexedDB dál používá stejnou položku se vzorky a vzorkovací frekvencí. Stávající kratší nahrávky nepotřebují migraci.

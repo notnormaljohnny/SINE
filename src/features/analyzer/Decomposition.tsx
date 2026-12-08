@@ -8,10 +8,7 @@ import {
 } from '../../dsp/decomposition';
 import { monoPcm, type PcmSignal } from '../../dsp/pcm';
 import Waveform from '../recorder/Waveform';
-import {
-  type PreviewKind,
-  type usePreviewPlayback,
-} from './usePreviewPlayback';
+import type { usePreviewPlayback } from './usePreviewPlayback';
 
 const number = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 2 });
 const time = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
@@ -82,7 +79,7 @@ export default function Decomposition({
   const plotDuration = (length - 1) / sampleRate;
 
   function playbackControls(
-    kind: Exclude<PreviewKind, 'synthesis'>,
+    kind: keyof typeof loops,
     samples: Float32Array,
     label: string,
   ) {

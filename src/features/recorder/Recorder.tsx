@@ -71,9 +71,9 @@ export default function Recorder({
     >
       <h2 id="recorder-title">Nahrávání mikrofonem</h2>
       <p>
-        Mikrofon zachytí zvuk jako řadu vzorků. Nahrajte až pět sekund a
-        prozkoumejte, kolik vzorků vzniklo. Nahrávka zůstává uložená pouze ve
-        vašem zařízení. Nikam ji neodesíláme.
+        Mikrofon zachytí zvuk jako řadu vzorků. Nahrajte až{' '}
+        {MAX_RECORDING_SECONDS} sekund a prozkoumejte, kolik vzorků vzniklo.
+        Nahrávka zůstává uložená pouze ve vašem zařízení. Nikam ji neodesíláme.
       </p>
       <p role="status">{statusText[state.status]}</p>
       {state.status === 'error' && (
@@ -156,6 +156,10 @@ export default function Recorder({
           </>
         )}
       </div>
+      <p>
+        Tip: Nahrajte krátkou větu, pár různých zvuků nebo hudební nástroj. V
+        ekvalizéru pak lépe uslyšíte rozdíl mezi basy, středy a výškami.
+      </p>
       {state.status === 'recording' && (
         <label className="recording-time">
           Zbývající čas{' '}

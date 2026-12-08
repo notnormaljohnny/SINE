@@ -1,4 +1,4 @@
-FFmpeg in SINE 0.6.0 — macOS arm64 test build
+FFmpeg in SINE 0.7.0 — macOS arm64 test build
 =============================================
 
 SINE ships the dynamically linked libffmpeg.dylib from Electron 45.6.1.
