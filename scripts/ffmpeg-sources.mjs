@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const ffmpeg = '9db86ce5b5b454dfc96c435f9f0723012980c37f';
@@ -12,7 +20,7 @@ const inputs = [
   [
     'ffmpeg.tar.gz',
     `${gitiles}/third_party/ffmpeg/+archive/${ffmpeg}.tar.gz`,
-    '00bc68ed3a4a974f34ebcdf4d6f5d781c1498a6bf7982c381c72edf9c8df8415',
+    '92494155280ad804b8f3da29425fb0b32b6c27e4',
   ],
   [
     'electron-source.tar.gz',
@@ -22,12 +30,12 @@ const inputs = [
   [
     'opus.tar.gz',
     `${gitiles}/src/+archive/${chromium}/third_party/opus.tar.gz`,
-    '44731f41ea6beddaf7302bf148906c350cee8a92c1f9f04ed7db897854a2178f',
+    '4b02723565af08f67e76c7b55fc7d1ece1b3b1ba',
   ],
   [
     'chromium-build.tar.gz',
     `${gitiles}/src/+archive/${chromium}/build.tar.gz`,
-    '756e80aa4a2d53651d3f10740fe0eb3237d68a472b0d7f41ed4512a25cb6e67e',
+    '814338fcb703b6bbd44e589168517896862fe17a',
   ],
   [
     'chromium-DEPS',
@@ -52,6 +60,55 @@ export const libraryPath = join(
   'libffmpeg.dylib',
 );
 
+// Gitiles TAR metadata can differ across downloads of the very same revision.
+// Verify tracked file contents and modes against the published Git tree.
+async function verifySource(path, directory, expected) {
+  const name = path.split('/').at(-1);
+  if (expected.length === 64) {
+    assert.equal(
+      sha256(await readFile(path)),
+      expected,
+      `Neodpovídající zdroj ${name}.`,
+    );
+    return;
+  }
+  await mkdir(directory);
+  execFileSync('tar', ['-xf', path, '-C', directory]);
+  const env = {
+    PATH: process.env.PATH,
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_ATTR_NOSYSTEM: '1',
+  };
+  // Keep the Git metadata outside the extracted tree.
+  const args = ['--git-dir', directory + '.git', '--work-tree', directory];
+  execFileSync('git', [...args, 'init', '--quiet', '--object-format=sha1'], {
+    env,
+  });
+  execFileSync(
+    'git',
+    [
+      ...args,
+      '-c',
+      'core.filemode=true',
+      '-c',
+      'core.autocrlf=false',
+      'add',
+      '-f',
+      '-A',
+    ],
+    { env, cwd: directory },
+  );
+  assert.equal(
+    execFileSync('git', [...args, 'write-tree'], {
+      env,
+      encoding: 'utf8',
+    }).trim(),
+    expected,
+    `Obsah ${name} neodpovídá připnutému Git stromu.`,
+  );
+}
+
 export async function assertOfficialFFmpeg(dylib, electronVersion, arch) {
   assert.equal(
     electronVersion,
@@ -70,34 +127,34 @@ export async function createFFmpegSourceKit(notices, temp) {
   const sources = join(temp, 'sources');
   const checkout = join(temp, 'ffmpeg');
   const electronTree = join(temp, 'electron');
-  await Promise.all([mkdir(sources), mkdir(checkout), mkdir(electronTree)]);
+  await Promise.all([mkdir(sources), mkdir(electronTree)]);
   const cache = process.env.SINE_FFMPEG_SOURCE_CACHE;
-  await Promise.all(
-    inputs.map(async ([name, url, expected]) => {
+  const sums = await Promise.all(
+    inputs.map(async ([name, url, expected], index) => {
       const path = join(sources, name);
       if (cache) await copyFile(resolve(cache, name), path);
       else
         execFileSync('curl', [
           '-fsSL',
           '--retry',
-          '2',
+          '4',
           '--max-time',
           '180',
           url,
           '-o',
           path,
         ]);
-      assert.equal(
-        sha256(await readFile(path)),
+      await verifySource(
+        path,
+        index === 0 ? checkout : join(temp, `source-${index}`),
         expected,
-        `Neodpovídající zdroj ${name}.`,
       );
+      return `${sha256(await readFile(path))}  ${name}\n`;
     }),
   );
 
   const deps = await readFile(join(sources, 'chromium-DEPS'), 'utf8');
   assert.match(deps, new RegExp(`'ffmpeg_revision': '${ffmpeg}'`));
-  execFileSync('tar', ['-xf', join(sources, 'ffmpeg.tar.gz'), '-C', checkout]);
   execFileSync('tar', [
     '-xf',
     join(sources, 'electron-source.tar.gz'),
@@ -130,10 +187,7 @@ export async function createFFmpegSourceKit(notices, temp) {
   );
   await copyFile(join(checkout, 'COPYING.LGPLv2.1'), join(notices, lgplName));
   await copyFile(notice, join(notices, 'FFMPEG_SOURCE_NOTICE.txt'));
-  await writeFile(
-    join(sources, 'SHA256SUMS'),
-    inputs.map(([name, , hash]) => `${hash}  ${name}\n`).join(''),
-  );
+  await writeFile(join(sources, 'SHA256SUMS'), sums.join(''));
   execFileSync('tar', [
     '-cf',
     join(notices, archiveName),
@@ -161,12 +215,23 @@ export async function verifyFFmpegDistribution(app, notices) {
     '937dd357c58e1d5a3ce351c81b05c9dc39dcebfc5a5e21d8b788ddbe0b455215',
   );
   const archive = join(notices, archiveName);
-  for (const [name, , hash] of inputs)
+  const temp = await mkdtemp(join(tmpdir(), 'sine-verify-ffmpeg-'));
+  try {
+    const sums = [];
+    for (const [index, [name, , expected]] of inputs.entries()) {
+      const data = readArchive(archive, name);
+      sums.push(`${sha256(data)}  ${name}\n`);
+      const path = join(temp, name);
+      await writeFile(path, data);
+      await verifySource(path, join(temp, `source-${index}`), expected);
+    }
     assert.equal(
-      sha256(readArchive(archive, name)),
-      hash,
-      `Poškozené oznámení nebo zdroj ${name}.`,
+      readArchive(archive, 'SHA256SUMS').toString('utf8'),
+      sums.join(''),
     );
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
   assert.deepEqual(
     await readFile(join(notices, 'FFMPEG_SOURCE_NOTICE.txt')),
     await readFile(notice),

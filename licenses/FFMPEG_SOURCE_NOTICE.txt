@@ -46,12 +46,38 @@ Use Chromium's pinned toolchain and macOS SDK, import
 //electron/build/args/release.gn in args.gn, set target_cpu = "arm64", and
 build the //third_party/ffmpeg:ffmpeg target. Keep the same exported ABI.
 
+Replacement test (macOS arm64)
+------------------------------
+Keep the original application. In a separate local copy, replace
+Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib
+with the ABI-compatible library from the Electron build checkout. The library
+is outside ASAR. Re-sign the modified copy, keeping stock security settings.
+With SINE's npm development dependencies installed, the re-sign step is:
+
+node --input-type=module - "/absolute/path/to/SINE.app" <<'JS'
+  import { sign } from '@electron/osx-sign';
+  await sign({
+    app: process.argv[2],
+    identity: '-',
+    identityValidation: false,
+    preAutoEntitlements: false,
+    optionsForFile: () => ({ hardenedRuntime: false }),
+  });
+JS
+
+  codesign --verify --deep --strict "/absolute/path/to/SINE.app"
+
+This process was tested against the different, Chromium-branded
+ffmpeg-v45.6.1-darwin-arm64.zip from Electron's official v45.6.1 release.
+Its SHA-256 is 24cb698bdf550f4358aaf67245ef9c9212b021e0d7f76c78378903690a536e5c.
+The offline smoke test passed using the re-signed copy with that replacement.
+The production test package retains the stock Chrome-branded library. Testing
+a replacement asset is separate from verifying a rebuild from source.
+
 Distribution status
 -------------------
-This is a test build. Source provenance does not prove a reproducible release
-build or successful use of a recipient-modified library. The shared dylib is
-outside ASAR, but replacing the file invalidates the signed bundle. A future
-distribution needs tested local rebuilding or replacement and re-signing with
-the recipient's own signature. Do not distribute this build until the build
-and replacement path have been verified. Make the same source kit available
-with any future approved binary download, with no additional fee.
+This is a non-distribution test build. CI does not upload the DMG. Before an
+approved desktop download, complete the source rebuild and dependency audit
+and offer equivalent access to the matching source kit alongside the binary
+at no extra charge. The standalone web build remains available without the
+Electron runtime or its FFmpeg library.
