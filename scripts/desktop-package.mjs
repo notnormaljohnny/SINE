@@ -13,6 +13,12 @@ import { join, resolve } from 'node:path';
 import { packager } from '@electron/packager';
 import { appId } from '../desktop/security.mjs';
 
+import {
+  assertOfficialFFmpeg,
+  createFFmpegSourceKit,
+  libraryPath,
+} from './ffmpeg-sources.mjs';
+
 if (process.platform !== 'darwin') {
   throw new Error('Toto sestavení SINE je určeno pro macOS.');
 }
@@ -42,6 +48,8 @@ try {
     join(notices, 'THIRD_PARTY_LICENSES.txt'),
   );
 
+  await createFFmpegSourceKit(notices, temp);
+
   const [folder] = await packager({
     dir: stage,
     out,
@@ -57,7 +65,12 @@ try {
     asar: true,
     extraResource: notices,
     afterExtract: [
-      async ({ buildPath }) => {
+      async ({ buildPath, electronVersion, arch }) => {
+        await assertOfficialFFmpeg(
+          join(buildPath, 'Electron.app', libraryPath),
+          electronVersion,
+          arch,
+        );
         await copyFile(
           join(buildPath, 'LICENSE'),
           join(notices, 'ELECTRON_LICENSE'),

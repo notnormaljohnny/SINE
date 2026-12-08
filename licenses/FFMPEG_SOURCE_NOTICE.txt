@@ -1,0 +1,57 @@
+FFmpeg in SINE 0.6.0 — macOS arm64 test build
+=============================================
+
+SINE ships the dynamically linked libffmpeg.dylib from Electron 45.6.1.
+FFmpeg reports LGPL version 2.1 or later. See FFMPEG_LGPL-2.1.txt and
+LICENSES.chromium.html for the license text and upstream notices. The source
+archive contains FFmpeg and Opus credits and licenses. SINE does not restrict
+modification or reverse engineering for debugging modifications to FFmpeg.
+
+Binary and build provenance
+---------------------------
+Electron 45.6.1: 5be310e6f2e0fe786f6496fb7cfbf113f99c8139
+Chromium 156.0.8078.129: 1a2e4e6fe632976b81792a677a258fff32de7c05
+Chromium DEPS ffmpeg_revision: 9db86ce5b5b454dfc96c435f9f0723012980c37f
+Opus (vendored by Chromium): 55513e81d8f606bd75d0ff773d2144e5f2a732f5
+av_version_info(): git-2026-08-25-e5441fe421 (version stamp, not the DEPS pin)
+Electron applies five patches, listed in electron/patches/ffmpeg/.patches.
+The shipped Electron release configuration uses is_component_ffmpeg=true,
+ffmpeg_branding="Chrome", proprietary_codecs=true and target_cpu="arm64".
+This is not Electron's separately published Chromium-branded FFmpeg asset.
+The checked-in Chrome/mac/arm64 FFmpeg configuration has CONFIG_GPL,
+CONFIG_NONFREE and CONFIG_VERSION3 set to zero. The long configure string is
+elided from the dylib. Chromium's config.h contains the configure arguments
+used to generate that configuration, not the literal release GN invocation.
+
+Source and build material in FFMPEG_SOURCE.tar
+----------------------------------------------
+- ffmpeg.tar.gz: full pinned Chromium FFmpeg tree, configs, scripts and licenses.
+- electron-source.tar.gz: exact Electron source with patch order and build args.
+- opus.tar.gz, chromium-build.tar.gz, chromium-DEPS: pinned Chromium build inputs.
+- SHA256SUMS: integrity checks for all five inputs.
+
+Extract FFMPEG_SOURCE.tar and run: shasum -a 256 -c SHA256SUMS
+To inspect the modified FFmpeg source, extract ffmpeg.tar.gz into an empty
+directory named ffmpeg and electron-source.tar.gz into a sibling electron
+directory (strip its single leading path component). From their parent run:
+
+  for patch in $(cat electron/patches/ffmpeg/.patches); do
+    git -C ffmpeg apply "../electron/patches/ffmpeg/$patch" || exit 1
+  done
+
+For an Electron build checkout, follow the included Electron
+docs/development/build-instructions-gn.md at the pinned revision. Electron
+gclient hooks apply the same patches, so do not apply them a second time.
+Use Chromium's pinned toolchain and macOS SDK, import
+//electron/build/args/release.gn in args.gn, set target_cpu = "arm64", and
+build the //third_party/ffmpeg:ffmpeg target. Keep the same exported ABI.
+
+Distribution status
+-------------------
+This is a test build. Source provenance does not prove a reproducible release
+build or successful use of a recipient-modified library. The shared dylib is
+outside ASAR, but replacing the file invalidates the signed bundle. A future
+distribution needs tested local rebuilding or replacement and re-signing with
+the recipient's own signature. Do not distribute this build until the build
+and replacement path have been verified. Make the same source kit available
+with any future approved binary download, with no additional fee.

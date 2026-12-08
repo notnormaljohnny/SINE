@@ -55,7 +55,7 @@ Příkazy pro sestavení na Macu s Node.js 24 a npm 11:
 | `npm run desktop:verify` | Kontrola podpisu, údajů aplikace a licencí v balíku       |
 | `npm run desktop:smoke`  | Ověření zabalené aplikace bez sítě se syntetickým vstupem |
 
-První sestavení stáhne Electron z jeho oficiální distribuce. Balík je testovací, podepsaný ad hoc bez placeného certifikátu a bez notarizace. Gatekeeper může staženou kopii na jiném Macu zablokovat. Případné omezení řeš běžným postupem macOS nebo použij vlastní lokální sestavení.
+První sestavení stáhne Electron z jeho oficiální distribuce. Sestavení obsahuje připnuté zdroje FFmpegu a licenční oznámení. Desktopové DMG je zatím jen pro místní testování a CI jej nezveřejňuje. Podrobnosti k ověření binárky, zdrojům a zbývající kontrole sestavení i náhrady knihovny jsou v [oznámení FFmpeg](licenses/FFMPEG_SOURCE_NOTICE.txt). Balík je testovací, podepsaný ad hoc bez placeného certifikátu a bez notarizace. Gatekeeper může staženou kopii na jiném Macu zablokovat. Případné omezení řeš běžným postupem macOS nebo použij vlastní lokální sestavení.
 
 Při první akci **Spustit nahrávání** může macOS zobrazit žádost o mikrofon. Po odmítnutí lze oprávnění změnit v **Nastavení systému → Soukromí a zabezpečení → Mikrofon** a SINE znovu spustit. Ruční kontrola zahrnuje povolení i odmítnutí na zabalené aplikaci a pořízení záznamu přes skutečný mikrofon.
 

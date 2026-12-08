@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { appId } from '../desktop/security.mjs';
+import { verifyFFmpegDistribution } from './ffmpeg-sources.mjs';
 
 const manifest = JSON.parse(await readFile('package.json', 'utf8'));
 const app =
@@ -35,7 +36,10 @@ assert.match(
   await readFile(join(notices, 'LICENSES.chromium.html'), 'utf8'),
   /chromium/i,
 );
+await verifyFFmpegDistribution(app, notices);
 execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], {
   stdio: 'inherit',
 });
-console.log('Ověřeno Info.plist, podpis a distribuční licence.');
+console.log(
+  'Ověřeno Info.plist, podpis, distribuční licence a zdroje FFmpegu.',
+);
