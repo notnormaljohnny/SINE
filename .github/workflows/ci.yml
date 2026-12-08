@@ -46,10 +46,4 @@ jobs:
           hdiutil attach release/*.dmg -readonly -nobrowse -mountpoint "$mount_dir"
           npm run desktop:verify -- "$mount_dir/SINE.app"
       - run: npm run desktop:smoke
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: SINE-macOS-arm64
-          path: release/*.dmg
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
+      # Test builds stay on the runner until FFmpeg distribution is cleared.
