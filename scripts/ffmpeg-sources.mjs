@@ -152,6 +152,12 @@ function downloadSource(url, path) {
   }
 }
 
+// CI can fetch the inputs on Linux and pass them to the macOS packager.
+export async function cacheFFmpegSources(directory) {
+  await mkdir(directory, { recursive: true });
+  for (const [name, url] of inputs) downloadSource(url, join(directory, name));
+}
+
 export async function createFFmpegSourceKit(notices, temp) {
   const sources = join(temp, 'sources');
   const checkout = join(temp, 'ffmpeg');
