@@ -123,6 +123,35 @@ export async function assertOfficialFFmpeg(dylib, electronVersion, arch) {
   );
 }
 
+function downloadSource(url, path) {
+  const candidates = url.startsWith(`${gitiles}/`)
+    ? [url, url.replace('/+archive/', '.git/+archive/'), `${url}?format=tar.gz`]
+    : [url];
+
+  // Gitiles can return a cached 503 for just one spelling of an archive URL.
+  // Every spelling requests the same revision and is checked by verifySource.
+  for (const [index, candidate] of candidates.entries()) {
+    try {
+      execFileSync('curl', [
+        '-fsSL',
+        '--retry',
+        candidates.length === 1 ? '4' : '2',
+        '--max-time',
+        '180',
+        candidate,
+        '-o',
+        path,
+      ]);
+      return;
+    } catch (error) {
+      if (index === candidates.length - 1) throw error;
+      console.warn(
+        `Zkouším další adresu Gitiles pro ${path.split('/').at(-1)}.`,
+      );
+    }
+  }
+}
+
 export async function createFFmpegSourceKit(notices, temp) {
   const sources = join(temp, 'sources');
   const checkout = join(temp, 'ffmpeg');
@@ -133,17 +162,7 @@ export async function createFFmpegSourceKit(notices, temp) {
     inputs.map(async ([name, url, expected], index) => {
       const path = join(sources, name);
       if (cache) await copyFile(resolve(cache, name), path);
-      else
-        execFileSync('curl', [
-          '-fsSL',
-          '--retry',
-          '4',
-          '--max-time',
-          '180',
-          url,
-          '-o',
-          path,
-        ]);
+      else downloadSource(url, path);
       await verifySource(
         path,
         index === 0 ? checkout : join(temp, `source-${index}`),
