@@ -1,3 +1,4 @@
+import LearningNote from '../LearningNote';
 import { useEffect, useRef, useState } from 'react';
 import { drawParticles, drawSignal } from './drawWave';
 import {
@@ -167,6 +168,14 @@ export default function SoundPhysics({ active }: { active: boolean }) {
         Částice kmitají kolem svých míst ve směru šíření. Rozruch se šíří dál, i
         když jednotlivé částice zůstávají poblíž svých původních míst.
       </p>
+      <LearningNote topic="Šíření zvuku">
+        <p>
+          Pozastav animaci a sleduj jednu hnědou částici. S posunem fáze
+          střídavě míjí vyznačenou rovnovážnou polohu. Pak posuň sondu a
+          porovnej zelené značky. Prostorový graf ukazuje místa ve stejném
+          okamžiku a časový graf ukazuje změnu v místě sondy.
+        </p>
+      </LearningNote>
       <div className="physics-controls">
         <label>
           Prostředí

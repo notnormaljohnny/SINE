@@ -514,3 +514,27 @@ button {
   margin: 0.25rem 0 0;
   color: #444;
 }
+
+.learning-note,
+.wave-experiment {
+  margin-block: 0.75rem;
+  max-width: 65ch;
+}
+
+.learning-note summary {
+  cursor: pointer;
+}
+
+.learning-note p,
+.wave-experiment p {
+  margin-block: 0.5rem;
+}
+
+.synthesis-result > label {
+  display: block;
+  margin-block: 0.5rem;
+}
+
+.synthesis select {
+  max-width: 100%;
+}

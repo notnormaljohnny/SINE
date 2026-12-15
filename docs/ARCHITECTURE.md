@@ -45,7 +45,7 @@ Přehrávač srovnání vytváří jeden zdroj pro aktivní výřez a opakován�
 
 ## Záložky, syntéza a místní úložiště v 0.5.0
 
-Aplikace udržuje nastavení experimentů při změně záložky. Přechod pozastaví přehrávání celé nahrávky nebo ukončí poslech krátkého výřezu či syntézy. Pokud probíhá nahrávání nebo žádost o mikrofon, přechod ji zruší. Samostatné grafy a překryv používají společnou časovou osu. Výpočet syntézy převádí fázi na radiány a pro grafy i PCM používá stejnou sinusovou funkci. Jedno společné zeslabení omezuje součet amplitud na 0,8. Jen přehrávaná ukázka má na obou koncích 15 ms přechod.
+Aplikace udržuje nastavení experimentů při změně záložky. Přechod pozastaví přehrávání celé nahrávky nebo ukončí poslech krátkého výřezu či syntézy. Pokud probíhá nahrávání nebo žádost o mikrofon, přechod ji zruší. Samostatné grafy a překryv používají společnou časovou osu. Výpočet syntézy převádí fázi na radiány a pro grafy i PCM používá stejnou sinusovou funkci. Společné zeslabení omezuje horní odhad špičky při poslechu na 0,8. Jen přehrávaná ukázka má na obou koncích 15 ms přechod.
 
 Úložiště zapisuje jedinou položku se vzorky Float32 a vzorkovací frekvencí. Čtení i změny čekají na dokončení transakce a požadavky v jedné instanci jdou postupně. Stav rekordéru odmítne pozdní načtení po uložení nebo smazání. Chyba zápisu nechá nahrávku v paměti a UI nabízí nový pokus. Vymazání se týká pouze položky nahrávky. Datová vrstva nemá závislost na Reactu. Všechny potřebné soubory se sestavují lokálně pro běh bez internetu z lokálního serveru a pro budoucí zabalení do Electronu.
 
@@ -74,3 +74,9 @@ Jednorozměrná postupná vlna používá fázi θ = 2π(ft − x/λ). Částice
 Automatické měřítko zobrazuje tři vlnové délky. Pevné zachová vzdálenost v metrech. Nad šest vlnových délek by na jednu vlnu připadalo méně než deset rozestupů částic, proto se skryje zobrazení částic a prostorové křivky. Virtuální sonda při zmenšení rozsahu zůstane uvnitř výřezu. Její časová křivka analyticky ukazuje poslední tři periody při aktuálních parametrech. Identický modelový vzorek tvoří její pravý bod a bod na prostorové křivce. Vakuum používá pouze kmitání zdroje.
 
 Prostředí jsou samostatné homogenní modely s orientačními rychlostmi 343, 1480 a 5960 m/s pro vzduch při 20 °C, vodu a podélnou elastickou vlnu v oceli. Model nepočítá přechody mezi prostředími. V oceli používá relativní kompresi jako popis podélného stlačení. Simulace nepoužívá mikrofon ani zvukový výstup.
+
+## Výukové experimenty v 0.8.0
+
+`features/education/wavePresets.ts` ukládá šest předvoleb pod stálými identifikátory. Po zvolení se parametry zkopírují do jediného stavu syntézy. Ruční úprava odpojí popis původního experimentu. Změna předvolby také zastaví případný poslech. Nativní rozbalovací vysvětlivky v jednotlivých nástrojích sdílejí komponentu `LearningNote`.
+
+Graf používá matematický součet bez úpravy pro poslech. PCM vychází ze stejného součtu se společným ochranným zeslabením a krátkými přechody. Krátký pohled pokrývá tři periody nejnižšího aktivního tónu, dlouhý jednu sekundu. U dvou nenulových blízkých tónů je frekvence rázů absolutní rozdíl frekvencí. Horní a dolní obálka se počítá z amplitud obou tónů a jejich okamžitého rozdílu fází. Husté stopy místo spojování jednotlivých bodů kreslí rozsah vzorků v každém sloupci. Obdélníkový průběh je omezená aproximace pěti lichými harmonickými a zachovává překmity.

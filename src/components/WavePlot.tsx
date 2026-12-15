@@ -22,6 +22,7 @@ interface Trace {
   samples: Float32Array;
   color: string;
   lineWidth?: number;
+  frequencyHz?: number;
 }
 
 export default function WavePlot({
@@ -76,8 +77,11 @@ export default function WavePlot({
 
       const y = (value: number) =>
         height / 2 - (value / verticalScale) * height * amplitudeFill;
-      for (const { samples, color, lineWidth = 1 } of traces) {
-        const columns = Math.min(width, samples.length);
+      for (const { samples, color, lineWidth = 1, frequencyHz } of traces) {
+        const cssWidth = Math.max(1, canvas.clientWidth);
+        const dense =
+          frequencyHz !== undefined && frequencyHz * duration * 4 > cssWidth;
+        const columns = Math.min(dense ? cssWidth : width, samples.length);
         context.strokeStyle = color;
         context.lineWidth = ratio * lineWidth;
         context.beginPath();
@@ -91,9 +95,14 @@ export default function WavePlot({
             max = Math.max(max, samples[frame]);
           }
           const x = (column * (width - 1)) / Math.max(1, columns - 1);
-          if (column === 0) context.moveTo(x, y(min));
-          else context.lineTo(x, y(min));
-          if (max !== min) context.lineTo(x, y(max));
+          if (dense) {
+            context.moveTo(x, y(min));
+            context.lineTo(x, y(max));
+          } else {
+            if (column === 0) context.moveTo(x, y(min));
+            else context.lineTo(x, y(min));
+            if (max !== min) context.lineTo(x, y(max));
+          }
         }
         context.stroke();
       }
@@ -102,7 +111,7 @@ export default function WavePlot({
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [traces, verticalScale]);
+  }, [traces, verticalScale, duration]);
 
   return (
     <figure className={compact ? 'waveform waveform--compact' : 'waveform'}>

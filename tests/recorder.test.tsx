@@ -1429,7 +1429,9 @@ describe('modul nahrávání v DOM', () => {
     const graph = synth.querySelector<HTMLCanvasElement>(
       'canvas[aria-label="Výsledný součet"]',
     )!;
-    const select = synth.querySelector('select')!;
+    const select = synth.querySelector<HTMLSelectElement>(
+      '.synthesis-result select',
+    )!;
     const fields = synth.querySelector('.sine-controls')!;
     expect(
       graph.compareDocumentPosition(button('Přehrát syntézu')) &
@@ -1479,6 +1481,94 @@ describe('modul nahrávání v DOM', () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     drawing.stroke.mockReset();
+  });
+
+  it('načte výukovou předvolbu, zobrazí obálku a po úpravě zastaví přehrávač', async () => {
+    await click('Skládání vln');
+    const synth = container.querySelector('#synthesis')!;
+    const preset = synth.querySelector('select')!;
+    const choose = (id: string) =>
+      act(async () => {
+        preset.value = id;
+        preset.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    expect(preset.labels?.[0].textContent).toContain('Výuková předvolba');
+    expect(preset.disabled).toBe(false);
+    await choose('beats');
+    expect(synth.querySelector('h3')?.textContent).toBe('Rázy');
+    expect(synth.textContent).toContain('4 za sekundu');
+    expect(synth.querySelector('canvas')?.getAttribute('aria-label')).toBe(
+      'Obálka výsledného součtu',
+    );
+    expect(synth.querySelector('.waveform-axis')?.textContent).toMatch(
+      /1\s?000 ms/,
+    );
+    expect(node.start).not.toHaveBeenCalled();
+    await click('Přehrát syntézu');
+    expect(node.start).toHaveBeenCalledOnce();
+    const [first, second] =
+      synth.querySelectorAll<HTMLInputElement>('input[type=number]');
+    expect([first.value, second.value]).toEqual(['440', '444']);
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      setValue.call(second, '442');
+      second.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(synth.textContent).toContain('2 za sekundu');
+    expect(synth.querySelector('.wave-experiment')).toBeNull();
+    expect(preset.selectedOptions[0].textContent).toBe('Vlastní nastavení');
+    expect(node.stop).toHaveBeenCalledOnce();
+    await choose('square-wave-approximation');
+    expect(synth.querySelectorAll('fieldset')).toHaveLength(5);
+    expect(synth.querySelector('canvas')?.getAttribute('aria-label')).toBe(
+      'Výsledný součet',
+    );
+    expect(node.start).toHaveBeenCalledOnce();
+    const help = synth.querySelector('details')!;
+    const summary = help.querySelector('summary')!;
+    expect(help.open).toBe(false);
+    await act(async () => summary.click());
+    expect(help.open).toBe(true);
+    await act(async () => summary.click());
+    expect(help.open).toBe(false);
+  });
+
+  it('kreslí husté kmity jako samostatná minima a maxima při různé šířce', async () => {
+    await click('Skládání vln');
+    const synth = container.querySelector('#synthesis')!;
+    const preset = synth.querySelector('select')!;
+    await act(async () => {
+      preset.value = 'beats';
+      preset.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const mainMode = synth.querySelector<HTMLSelectElement>(
+      '.synthesis-result select',
+    )!;
+    await act(async () => {
+      mainMode.value = 'overlay';
+      mainMode.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const canvas = synth.querySelector('canvas')!;
+    let width = 320;
+    Object.defineProperties(canvas, {
+      clientWidth: { get: () => width },
+      clientHeight: { value: 100 },
+    });
+    for (width of [320, 900]) {
+      drawing.moveTo.mockClear();
+      drawing.lineTo.mockClear();
+      resizeCallbacks.get(canvas)!();
+      // One baseline, two dense input traces, two continuous envelope bounds.
+      const extrema = drawing.moveTo.mock.calls.slice(1, 1 + width * 2);
+      const ends = drawing.lineTo.mock.calls.slice(1, 1 + width * 2);
+      expect(extrema).toHaveLength(width * 2);
+      expect(extrema.map(([x]) => x)).toEqual(ends.map(([x]) => x));
+      expect(extrema.some(([, y], i) => y - ends[i][1] > 4)).toBe(true);
+      expect(synth.textContent).toContain('nejvyšší hodnotu');
+    }
   });
 
   it('při přepínání zachová nahrávku a nastavení syntézy a zastaví skrytý zdroj', async () => {

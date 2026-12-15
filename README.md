@@ -27,7 +27,7 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.8.0 se otevírá v záložce **Fyzika zvuku**. Simulace propojuje pohyb zdroje a částic s prostorovým grafem a časovým grafem virtuální sondy. Ukazuje podélnou harmonickou vlnu ve vzduchu, vodě a oceli a kmitající zdroj ve vakuu. Používá zpomalený čas, zvětšené výchylky a relativní tlak či kompresi. Rychlosti jsou orientační. Každé prostředí je homogenní. Výukové rozšíření nástrojů a lekce patří do dalších částí etapy.
+Verze 0.8.0 se otevírá v záložce **Fyzika zvuku**. Simulace propojuje pohyb zdroje a částic s prostorovým grafem a časovým grafem virtuální sondy. Ukazuje podélnou harmonickou vlnu ve vzduchu, vodě a oceli a kmitající zdroj ve vakuu. Používá zpomalený čas, zvětšené výchylky a relativní tlak či kompresi. Rychlosti jsou orientační. Každé prostředí je homogenní. SINE-008A byla ručně vyzkoušena. SINE-008B přidává výukové předvolby a kontextové vysvětlivky. Lekce, kvízy a ukládání výukového pokroku jsou plánované pro SINE-008C.
 
 **Nahrávání a spektrum** nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše deset sekund a ukládá se místně v prohlížeči.
 
@@ -36,6 +36,8 @@ Při přehrávání záznamu sleduje spektrum aktuální úsek uloženého mono 
 Ve **Fourierově rozkladu nahrávky** zvol 10, 50 nebo 100 ms. Kliknutím do časového grafu, přetažením obdélníku nebo šipkami na zaměřeném obdélníku vyber úsek. Rozklad analyzuje přímo jeho vzorky. Složky lze překrýt nebo zobrazit v samostatných řádcích. Zaškrtávátka určují, které složky se sečtou. U grafů můžeš přehrát nebo opakovat původní úsek i součet. Součet používá vybrané FFT koeficienty po Hannově oknování, takže může znít tišeji nebo mít jinou barvu než originál. Obě ukázky mají stejné nastavení hlasitosti.
 
 **Nahrávání a spektrum** a **Fourierův rozklad** sdílejí původní nahrávku. Ve **Skládání vln** nastavíš frekvenci, amplitudu a fázi jedné až pěti sinusoid, zobrazíš jejich vlny a přehraješ součet. Přepnutí záložky zastaví zvuk a ponechá nastavení.
+
+**Výukové předvolby ve Skládání vln** nastaví čistý tón, konstruktivní a destruktivní interferenci, rázy, harmonické složky nebo aproximaci obdélníkové vlny. Po úpravě složky zůstane nastavení označené jako vlastní. Krátký pohled ukazuje jednotlivé kmity. Dlouhý pohled ukazuje jednu sekundu a u dvou blízkých tónů obálku součtu. Poslech spustíš samostatným tlačítkem. Rozbalovací vysvětlivky u nástrojů popisují význam grafů a navrhují, co vyzkoušet.
 
 Rozhraní má bílé pozadí, systémové ovládací prvky a jednoduché grafy. Funkční barvy rozlišují složky, spektra, výběr úseku a polohu kurzoru.
 

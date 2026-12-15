@@ -335,6 +335,96 @@ try {
       async () => (await particles()) !== resumed,
       'Animace se po pauze nerozběhla.',
     );
+    await evaluate("document.querySelector('#tab-synthesis').click()");
+    const chooseWave = (preset) =>
+      evaluate(`(() => {
+      const field = document.querySelector('#synthesis select');
+      field.value = ${JSON.stringify(preset)};
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    const waveFrequencies = () =>
+      evaluate(
+        "Array.from(document.querySelectorAll('#synthesis input[type=number]'), (input) => input.valueAsNumber)",
+      );
+    await evaluate(`(() => {
+      const original = AudioBufferSourceNode.prototype.start;
+      window.sineTeachingStarts = 0;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.sineTeachingStarts++;
+        return original.apply(this, args);
+      };
+      window.sineRestoreStart = () => { AudioBufferSourceNode.prototype.start = original; };
+    })()`);
+    for (const [id, frequencies] of [
+      ['pure-tone', [440]],
+      ['constructive-interference', [440, 440]],
+      ['destructive-interference', [440, 440]],
+      ['harmonics', [220, 440, 660, 880]],
+      ['square-wave-approximation', [200, 600, 1000, 1400, 1800]],
+      ['beats', [440, 444]],
+    ]) {
+      await chooseWave(id);
+      assert.deepEqual(await waveFrequencies(), frequencies);
+      assert.equal(await evaluate('window.sineTeachingStarts'), 0);
+    }
+    assert.match(
+      await evaluate(
+        "document.querySelector('#synthesis .waveform-axis').textContent",
+      ),
+      /1\s?000 ms/,
+    );
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#synthesis canvas').getAttribute('aria-label')",
+      ),
+      'Obálka výsledného součtu',
+    );
+    for (const width of [320, 900]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 2,
+        mobile: false,
+      });
+      await checkCharts(evaluate, 'synthesis', width);
+    }
+    await evaluate("document.querySelector('#synthesis summary').focus()");
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Enter',
+      code: 'Enter',
+      windowsVirtualKeyCode: 13,
+    });
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Enter',
+      code: 'Enter',
+      windowsVirtualKeyCode: 13,
+    });
+    assert.equal(
+      await evaluate("document.querySelector('#synthesis details').open"),
+      true,
+    );
+    await evaluate(`(() => {
+      const input = document.querySelectorAll('#synthesis input[type=number]')[1];
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '442');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    assert.deepEqual(await waveFrequencies(), [440, 442]);
+    assert.match(
+      await evaluate(
+        "document.querySelector('#synthesis .synthesis-result').textContent",
+      ),
+      /2 za sekundu/,
+    );
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#synthesis select').selectedOptions[0].textContent",
+      ),
+      'Vlastní nastavení',
+    );
+    assert.equal(await evaluate('window.sineTeachingStarts'), 0);
+    await evaluate('window.sineRestoreStart()');
     await evaluate("document.querySelector('#tab-recorder').click()");
     assert.equal(
       await evaluate("document.querySelector('#physics').hidden"),
@@ -762,7 +852,7 @@ try {
     );
   });
   console.log(
-    'SINE funguje bez sítě: fyzikální simulace, AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
+    'SINE funguje bez sítě: fyzikální simulace, výukové předvolby, AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
   );
 } finally {
   await rm(profile, { recursive: true, force: true });

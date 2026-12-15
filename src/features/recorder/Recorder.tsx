@@ -1,3 +1,4 @@
+import LearningNote from '../education/LearningNote';
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_EQ } from '../../dsp/equalizer';
 import { MAX_RECORDING_SECONDS } from '../../dsp/pcm';
@@ -78,10 +79,21 @@ export default function Recorder({
     >
       <h2 id="recorder-title">Nahrávání mikrofonem</h2>
       <p>
-        Mikrofon zachytí zvuk jako řadu vzorků. Nahrajte až{' '}
-        {MAX_RECORDING_SECONDS} sekund a prozkoumejte, kolik vzorků vzniklo.
-        Nahrávka zůstává uložená pouze ve vašem zařízení. Nikam ji neodesíláme.
+        Nahraj až {MAX_RECORDING_SECONDS} sekund. Nahrávka zůstává uložená v
+        tomto zařízení.
       </p>
+      <LearningNote topic="Nahrávání">
+        <p>
+          Zvuk rozkmitá citlivou část mikrofonu. Mikrofon tento pohyb převede na
+          elektrický signál a počítač jej uloží jako řadu čísel, kterým říkáme
+          vzorky.
+        </p>
+        <p>
+          V grafu běží čas zleva doprava. Výška křivky ukazuje relativní hodnotu
+          zaznamenaného signálu. Akustický tlak v pascalech by vyžadoval
+          kalibrované měření.
+        </p>
+      </LearningNote>
       <p role="status">{statusText[state.status]}</p>
       {state.status === 'error' && (
         <p className="recorder-error" role="alert">
