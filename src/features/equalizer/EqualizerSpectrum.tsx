@@ -11,7 +11,7 @@ import {
 } from '../analyzer/spectrumScale';
 
 const levels = [0, -20, -40, -60, MIN_DB];
-const colors = ['#9caeca', '#8ceadc'] as const;
+const colors = ['#1b4e84', '#a23526'] as const;
 
 export default function EqualizerSpectrum({
   original,
@@ -68,7 +68,7 @@ export default function EqualizerSpectrum({
       if (source.height !== height) source.height = height;
       plot.clearRect(0, 0, width, height);
       plot.lineWidth = ratio;
-      plot.strokeStyle = '#345360';
+      plot.strokeStyle = '#d5d5d5';
       plot.beginPath();
       for (const level of levels) {
         const y = spectrumY(10 ** (level / 20), height);

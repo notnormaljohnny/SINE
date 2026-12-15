@@ -114,7 +114,7 @@ export default function Synthesis({
           },
         ];
       }),
-      sum: { samples: draw(synthesis.sample), color: '#ffffff', lineWidth: 3 },
+      sum: { samples: draw(synthesis.sample), color: '#222', lineWidth: 3 },
     };
   }, [components, synthesis]);
 

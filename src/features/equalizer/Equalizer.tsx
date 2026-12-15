@@ -40,8 +40,8 @@ export default function Equalizer({
     <section className="recorder" aria-labelledby="equalizer-title">
       <h2 id="equalizer-title">Ekvalizér</h2>
       <p>
-        Ekvalizér mění hlasitost různých částí spektra. Kladné dB pásmo
-        zesilují, záporné ho zeslabují. Mezi pásmy jsou plynulé přechody.
+        Ekvalizér mění hlasitost různých částí spektra. Kladná hodnota v dB
+        pásmo zesílí, záporná ho zeslabí. Mezi pásmy jsou plynulé přechody.
       </p>
       {!pcm || !filtered ? (
         <>

@@ -62,3 +62,5 @@ Tři kaskádované biquady podle [Audio EQ Cookbook](https://www.w3.org/TR/audio
 Pokud výstupní špička přesáhne plný rozsah, celá kopie se zeslabí jedním koeficientem na špičku 0,98. Tentýž buffer používá sdílený přehrávač i porovnání spekter. Porovnání vezme RMS amplitud každého FFT binu z Hannových oken až po 4096 vzorcích rovnoměrně rozmístěných napříč nahrávkou. Logaritmický graf používá společnou osu dBFS. Na levém okraji při 20 Hz vykreslí interpolaci mezi dvěma sousedními body FFT. Sonda v grafu rekordéru dál uvádí skutečný viditelný bin.
 
 Limit nahrávky se zvýšil na deset sekund. IndexedDB dál používá stejnou položku se vzorky a vzorkovací frekvencí. Stávající kratší nahrávky nepotřebují migraci.
+
+Společné CSS ponechává rozložení záložek a ovládacích prvků, osy grafů, překryvy pro kurzory a výběr úseku a viditelné zaměření klávesnicí. Grafy používají bílé pozadí a světlé pomocné čáry, barevné křivky rozlišují data.

@@ -157,8 +157,9 @@ export default function Recorder({
         )}
       </div>
       <p>
-        Tip: Nahrajte krátkou větu, pár různých zvuků nebo hudební nástroj. V
-        ekvalizéru pak lépe uslyšíte rozdíl mezi basy, středy a výškami.
+        Tip: Pro experimentování s ekvalizérem zkus nahrát krátkou větu, několik
+        různých zvuků nebo hudební nástroj. Na složitějším zvuku lépe uslyšíš
+        rozdíly mezi basy, středy a výškami.
       </p>
       {state.status === 'recording' && (
         <label className="recording-time">

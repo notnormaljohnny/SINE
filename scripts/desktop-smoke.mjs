@@ -145,6 +145,42 @@ async function run(check) {
   }
 }
 
+async function checkCharts(evaluate, panel, width) {
+  await evaluate(`document.querySelector('#tab-${panel}').click()`);
+  await waitFor(
+    () =>
+      evaluate(`(() => {
+        const canvases = [...document.querySelectorAll('#${panel} canvas')];
+        return canvases.length > 0 && canvases.every((canvas) =>
+          canvas.clientWidth > 0 && canvas.width === canvas.clientWidth);
+      })()`),
+    `Grafy panelu ${panel} se nevešly do rozměrů okna.`,
+  );
+  const view = await evaluate(`(() => {
+    const panel = document.querySelector('#${panel}');
+    const styles = getComputedStyle(document.documentElement);
+    const canvases = [...panel.querySelectorAll('canvas')];
+    return {
+      width: document.documentElement.scrollWidth,
+      page: styles.backgroundColor,
+      scheme: styles.colorScheme,
+      plots: canvases.every((canvas) => {
+        if (getComputedStyle(canvas).backgroundColor !== 'rgb(255, 255, 255)') return false;
+        const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+        for (let index = 0; index < data.length; index += 4) {
+          const brightness = 0.21 * data[index] + 0.72 * data[index + 1] + 0.07 * data[index + 2];
+          if (255 - (255 - brightness) * data[index + 3] / 255 < 150) return true;
+        }
+        return false;
+      }),
+    };
+  })()`);
+  assert.equal(view.page, 'rgb(255, 255, 255)');
+  assert.equal(view.scheme, 'light');
+  assert.ok(view.width <= width, `Panel ${panel} přetéká při ${width} px.`);
+  assert.ok(view.plots, `Panel ${panel} nezobrazuje čitelné křivky na bílé.`);
+}
+
 try {
   await run(async (evaluate, send) => {
     // Replace only the microphone with a 440 Hz test source. The packaged
@@ -194,24 +230,67 @@ try {
     assert.equal(details[0], '10 s');
     assert.equal(integer(details[3]), 10 * integer(details[1]));
 
-    await send('Emulation.setDeviceMetricsOverride', {
-      width: 320,
-      height: 760,
-      deviceScaleFactor: 1,
-      mobile: false,
+    await send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: 'dark' }],
     });
-    await evaluate("document.querySelector('#tab-equalizer').click()");
-    await waitFor(
-      () =>
-        evaluate(
-          "document.querySelector('#equalizer canvas')?.clientWidth > 0",
-        ),
-      'Ekvalizér nezobrazil spektrum na úzké obrazovce.',
-    );
+    for (const width of [900, 320]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      for (const panel of ['recorder', 'fourier', 'synthesis', 'equalizer'])
+        await checkCharts(evaluate, panel, width);
+    }
+    await evaluate(`(() => {
+      const current = document.querySelector('#tab-equalizer');
+      current.focus();
+      current.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    })()`);
     assert.equal(
-      await evaluate('document.documentElement.scrollWidth <= 320'),
+      await evaluate(
+        "document.activeElement.id === 'tab-recorder' && document.activeElement.getAttribute('aria-selected') === 'true'",
+      ),
       true,
     );
+    const probe = await evaluate(`(() => {
+      const canvas = document.querySelector('.spectrum canvas');
+      const bounds = canvas.getBoundingClientRect();
+      canvas.dispatchEvent(new PointerEvent('pointermove', {
+        clientX: bounds.left,
+        clientY: bounds.top + bounds.height / 2,
+      }));
+      return {
+        label: document.querySelector('.spectrum-axis span').textContent,
+        text: document.querySelector('.spectrum-tooltip').textContent,
+        guide: !document.querySelector('.spectrum-guide').hidden,
+      };
+    })()`);
+    assert.equal(probe.label, '20 Hz');
+    assert.match(probe.text, /Kurzor ≈ 20 Hz · FFT bin/);
+    assert.ok(probe.guide);
+
+    await evaluate("document.querySelector('#tab-fourier').click()");
+    const from = await evaluate(`(() => {
+      const selection = document.querySelector('.analysis-window');
+      selection.focus();
+      const position = selection.getAttribute('aria-valuenow');
+      selection.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      return position;
+    })()`);
+    const selection = await evaluate(`(() => {
+      const item = document.querySelector('.analysis-window');
+      return {
+        outline: getComputedStyle(item).outlineColor,
+        width: item.getBoundingClientRect().width,
+        position: item.getAttribute('aria-valuenow'),
+      };
+    })()`);
+    assert.equal(selection.outline, 'rgb(21, 86, 154)');
+    assert.ok(selection.width >= 2);
+    assert.notEqual(selection.position, from);
+    await evaluate("document.querySelector('#tab-equalizer').click()");
     await evaluate(`(() => {
       const preset = document.querySelector('#equalizer select');
       preset.value = '2';

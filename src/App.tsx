@@ -62,13 +62,13 @@ export default function App({
 
   return (
     <main className="shell">
-      <header className="intro">
+      <header>
         <p className="version">Vývojová verze {version}</p>
         <h1>SINE</h1>
-        <p className="subtitle">Interaktivní laboratoř zvuku</p>
+        <p>Interaktivní laboratoř zvuku</p>
         <p className="description">
-          Nahraj zvuk z mikrofonu, prozkoumej jeho frekvence nebo si slož
-          vlastní vlnu.
+          Nahraj zvuk z mikrofonu, prozkoumej jeho frekvence, zkus ekvalizér
+          nebo si slož vlastní vlnu.
         </p>
         <div
           className="intro-nav"

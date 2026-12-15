@@ -121,14 +121,14 @@ export default function Waveform({
       context.moveTo(0, height / 2);
       context.lineTo(width, height / 2);
       context.lineWidth = ratio;
-      context.strokeStyle = '#52717b';
+      context.strokeStyle = '#bcbcbc';
       context.stroke();
 
       const scale = analyser ? amplitudeScale(history) : envelope.scale;
       const step = width / columns;
       const y = (value: number) => height / 2 - (value / scale) * height * 0.44;
       context.beginPath();
-      context.strokeStyle = '#8ceadc';
+      context.strokeStyle = '#222';
       context.lineWidth = step;
       for (
         let column = 0;

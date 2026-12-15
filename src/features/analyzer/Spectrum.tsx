@@ -104,7 +104,7 @@ export default function Spectrum({
       if (canvas.height !== height) canvas.height = height;
       context.clearRect(0, 0, width, height);
       context.lineWidth = ratio;
-      context.strokeStyle = '#345360';
+      context.strokeStyle = '#d5d5d5';
       context.beginPath();
       for (const level of levelsDb) {
         const y = Math.max(
@@ -154,16 +154,16 @@ export default function Spectrum({
         previousX = x;
         previousY = y;
       }
-      context.strokeStyle = '#8ceadc';
+      context.strokeStyle = '#222';
       context.stroke();
       context.lineTo(lastX, baseline);
       context.lineTo(0, baseline);
       context.closePath();
-      context.fillStyle = 'rgba(95, 220, 202, 0.20)';
+      context.fillStyle = 'rgba(0, 0, 0, 0.10)';
       context.fill();
 
       // Values clipped by the vertical viewport are marked above the curve.
-      context.fillStyle = '#f5cd7a';
+      context.fillStyle = '#7f4300';
       for (let index = 0; index < xRatios.length; index++) {
         if (levels[firstBin + index] <= 1) continue;
         const x = Math.max(0, Math.min(width - 1, xRatios[index] * width));
@@ -376,7 +376,7 @@ export default function Spectrum({
               ' U krátkého úseku jsou amplituda a poloha špičky pouze odhady. Doplnění nul nezvyšuje rozlišení.'}
           </figcaption>
           <p id="spectrum-probe-help">
-            Amplituda v dBFS. Žluté značky u horního okraje označují hodnoty nad
+            Amplituda v dBFS. Hnědé značky u horního okraje označují hodnoty nad
             0 dBFS. Křivka je při přehrávání časově vyhlazená. Sonda ukazuje
             okamžitou hodnotu FFT binu. Sondu lze ovládat šipkami, myší nebo
             klepnutím.

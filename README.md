@@ -35,6 +35,8 @@ Ve **Fourierově rozkladu nahrávky** zvol 10, 50 nebo 100 ms. Kliknutím do ča
 
 Rozhraní má čtyři záložky **Nahrávání a spektrum**, **Fourierův rozklad**, **Skládání vln** a **Ekvalizér**. Záznam sdílejí záložky Nahrávání a spektrum, Fourierův rozklad a Ekvalizér. Ve třetí nastavíš frekvenci, amplitudu a fázi jedné až pěti sinusoid, zobrazíš jejich vlny a přehraješ součet. Přepnutí záložky zastaví zvuk a ponechá nastavení.
 
+Rozhraní má bílé pozadí, systémové ovládací prvky a jednoduché grafy. Funkční barvy rozlišují složky, spektra, výběr úseku a polohu kurzoru.
+
 V **Ekvalizéru** lze nastavit basy u 250 Hz, středy okolo 1 kHz a výšky u 3 kHz v rozsahu ±12 dB. Předvolby Pod vodou, Vysílačka a Telefon ilustrují typické rozdíly v barvě zvuku. Původní i upravený zvuk lze poslouchat samostatně a porovnat jejich spektra na společné ose. Upravený graf se počítá přímo z PCM připraveného k poslechu, včetně případného společného zeslabení proti přebuzení. Úpravy se do uložené nahrávky nezapisují.
 
 SINE ukládá poslední mono nahrávku do IndexedDB pro tentýž prohlížeč a adresu aplikace. Nová nahrávka nahradí předchozí. **Smazat nahrávku** vyčistí paměť aplikace i její uloženou nahrávku. Soukromý režim, nastavení prohlížeče nebo vymazání jeho dat mohou ovlivnit dostupnost úložiště.
