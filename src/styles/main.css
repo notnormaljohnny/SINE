@@ -428,6 +428,28 @@ button {
   z-index: 1;
 }
 
+.eq-point.eq-point--front {
+  z-index: 2;
+}
+
+.eq-overlap-picker {
+  position: absolute;
+  z-index: 3;
+  inset-block-end: 0.5rem;
+  inset-inline: 0;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid #bbb;
+  background: #fff;
+  pointer-events: auto;
+}
+
 .eq-legend {
   display: flex;
   flex-wrap: wrap;

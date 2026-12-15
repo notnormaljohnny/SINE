@@ -747,6 +747,107 @@ describe('modul nahrávání v DOM', () => {
     expect(tooltip.hidden).toBe(true);
   });
 
+  it('ořízne kombinovaný přenos až při kreslení a v sondě ponechá jeho skutečnou hodnotu', async () => {
+    decode.mockResolvedValueOnce(audioBuffer(4800, 48000));
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const graph = container.querySelector('.spectrum')!;
+    const chart = graph.querySelector('canvas')!;
+    const tooltip = graph.querySelector('.spectrum-tooltip')!;
+    const notice = graph.querySelector<HTMLParagraphElement>('[role=status]')!;
+    const select = graph.querySelector('select')!;
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!;
+    Object.defineProperties(chart, {
+      clientWidth: { value: 640 },
+      clientHeight: { value: 100 },
+    });
+    vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue({
+      left: 10,
+      top: 20,
+      width: 640,
+      height: 100,
+    } as DOMRect);
+    async function choose(index: number) {
+      await act(async () => {
+        select.value = String(index);
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+    function probeAt1000() {
+      const event = new MouseEvent('pointermove', { clientY: 23 });
+      Object.defineProperty(event, 'clientX', {
+        value: 10 + (640 * Math.log(1000 / 20)) / Math.log(1000),
+      });
+      chart.dispatchEvent(event);
+    }
+    await choose(2);
+    const fields = [
+      ...graph.querySelectorAll<HTMLInputElement>(
+        '.eq-settings input[type=number]',
+      ),
+    ];
+    const enter = (index: number, value: number) =>
+      act(async () => {
+        setValue.call(fields[index], String(value));
+        fields[index].dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    for (const [index, value] of [
+      [0, 12000],
+      [2, 1000],
+      [4, 100],
+    ])
+      await enter(index, value);
+    await act(async () =>
+      graph
+        .querySelector<HTMLInputElement>('.eq-legend li:nth-child(2) input')!
+        .click(),
+    );
+    for (const [gain, expected, edge] of [
+      [12, '+36', 0],
+      [-48, '-143,9', 97],
+      [2, '+6', null],
+    ] as const) {
+      for (const index of [1, 3, 5]) {
+        expect([fields[index].min, fields[index].max]).toEqual(['-48', '12']);
+        await enter(index, gain);
+      }
+      drawing.fillRect.mockClear();
+      drawing.lineTo.mockClear();
+      resizeCallbacks.get(chart)!();
+      probeAt1000();
+      expect(tooltip.textContent).toContain(`Účinek ekvalizéru ${expected} dB`);
+      expect(tooltip.textContent?.includes('mimo rozsah grafu')).toBe(
+        edge !== null,
+      );
+      expect(notice.hidden).toBe(edge === null);
+      expect(
+        drawing.fillRect.mock.calls.some(
+          ([, y, width, height]) => y === edge && width === 4 && height === 3,
+        ),
+      ).toBe(edge !== null);
+      expect(drawing.lineTo.mock.calls.some(([, y]) => y < 0 || y > 100)).toBe(
+        edge !== null,
+      );
+    }
+    await choose(0);
+    probeAt1000();
+    expect(notice.hidden).toBe(true);
+    expect(tooltip.textContent).toMatch(/dBFS.*Účinek ekvalizéru 0 dB$/);
+    expect(chart.getAttribute('aria-valuetext')).toContain(
+      'Účinek ekvalizéru 0 dB',
+    );
+    await act(async () =>
+      graph
+        .querySelector<HTMLInputElement>('.eq-legend li:nth-child(3) input')!
+        .click(),
+    );
+    expect(tooltip.textContent).not.toContain('Účinek ekvalizéru');
+    expect(notice.hidden).toBe(true);
+  });
+
   it('označí hodnoty nad 0 dBFS a zpřístupní sondu klávesnicí i čtečce', async () => {
     const buffer = audioBuffer(2, 32000);
     buffer.getChannelData(0).fill(1);

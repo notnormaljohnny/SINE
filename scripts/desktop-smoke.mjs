@@ -24,6 +24,95 @@ async function waitFor(getValue, description) {
   throw new Error(description);
 }
 
+async function installEqualizerPointer(evaluate) {
+  await evaluate(`(() => {
+    const points = () => document.querySelectorAll('.eq-point');
+    window.eqPointer = {
+      fields: () => Array.from(
+        document.querySelectorAll('.eq-settings input[type=number]'),
+        (input) => input.valueAsNumber,
+      ),
+      setField(index, value) {
+        const input = document.querySelectorAll('.eq-settings input[type=number]')[index];
+        input.focus({ preventScroll: true });
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, String(value));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      },
+      hit(index, otherIndex = index) {
+        document.querySelector('.spectrum-plot').scrollIntoView({ block: 'center' });
+        const rect = points()[index].getBoundingClientRect();
+        const other = points()[otherIndex].getBoundingClientRect();
+        return [(rect.left + other.right) / 2, (rect.top + other.bottom) / 2];
+      },
+      begin(x, y, pointerType) {
+        const target = document.elementFromPoint(x, y);
+        const pointerId = 41;
+        let captured = false;
+        // The browser chooses the hit target. Synthetic events still need a
+        // capture shim because no platform pointer is active.
+        const dispatch = (type, dx, dy, buttons) => target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true, cancelable: true, button: type === 'pointermove' ? -1 : 0,
+            buttons, pointerId, isPrimary: true, pointerType, clientX: x + dx, clientY: y + dy,
+          }),
+        );
+        target.setPointerCapture = (id) => { captured = id === pointerId; };
+        try {
+          dispatch('pointerdown', 0, 0, 1);
+          window.eqPointer.dispatch = dispatch;
+          return { captured, band: target.dataset.eqBand };
+        } finally {
+          delete target.setPointerCapture;
+        }
+      },
+    };
+  })()`);
+}
+
+async function beginEqualizerDrag(
+  evaluate,
+  index,
+  dx,
+  dy,
+  pointerType = 'mouse',
+) {
+  const before = await evaluate('window.eqPointer.fields()');
+  const drag = await evaluate(
+    `window.eqPointer.begin(...window.eqPointer.hit(${index}), '${pointerType}')`,
+  );
+  assert.equal(drag.band, String(index), 'Hit test nevybral zamýšlený bod.');
+  assert.ok(drag.captured, 'Bod nepožádal o zachycení ukazatele.');
+  await evaluate(`window.eqPointer.dispatch('pointermove', ${dx}, ${dy}, 1)`);
+  await waitFor(
+    async () => {
+      const after = await evaluate('window.eqPointer.fields()');
+      return (
+        Math.sign(after[index * 2] - before[index * 2]) === Math.sign(dx) &&
+        Math.sign(after[index * 2 + 1] - before[index * 2 + 1]) ===
+          -Math.sign(dy)
+      );
+    },
+    `Bod ${index + 1} nezměnil hodnoty v očekávaném směru před ukončením tažení.`,
+  );
+  const after = await evaluate('window.eqPointer.fields()');
+  for (const other of [0, 1, 2].filter((band) => band !== index))
+    assert.deepEqual(
+      after.slice(other * 2, other * 2 + 2),
+      before.slice(other * 2, other * 2 + 2),
+    );
+}
+
+async function finishEqualizerDrag(evaluate, type, dx, dy) {
+  const before = await evaluate('window.eqPointer.fields()');
+  await evaluate(`window.eqPointer.dispatch('${type}', ${dx}, ${dy}, 0)`);
+  const after = await evaluate('window.eqPointer.fields()');
+  assert.deepEqual(after, before);
+  await evaluate(
+    `window.eqPointer.dispatch('pointermove', ${dx + 40}, ${dy + 30}, 0)`,
+  );
+  assert.deepEqual(await evaluate('window.eqPointer.fields()'), after);
+}
+
 async function run(check) {
   const portFile = join(profile, 'DevToolsActivePort');
   await rm(portFile, { force: true });
@@ -408,58 +497,23 @@ try {
     }
     assert.equal(await evaluate('window.sineStarts'), 1);
     await choosePreset(2);
+    await installEqualizerPointer(evaluate);
     for (const [index, dx, dy] of [
       [0, 45, -8],
       [1, 25, -18],
       [2, -60, 8],
     ]) {
-      const drag = await evaluate(`(() => {
-        const point = document.querySelectorAll('.eq-point')[${index}];
-        const fields = document.querySelectorAll('.eq-settings fieldset')[${index}]
-          .querySelectorAll('input[type=number]');
-        const before = Array.from(fields, (input) => input.valueAsNumber);
-        const rect = point.getBoundingClientRect();
-        const x = rect.x + rect.width / 2;
-        const y = rect.y + rect.height / 2;
-        const pointerId = 41;
-        let captured = false;
-        // Synthetic events do not have browser-managed capture, so send
-        // subsequent events to the point only after it requests capture.
-        point.setPointerCapture = (id) => { captured = id === pointerId; };
-        function dispatch(type, clientX, clientY) {
-          point.dispatchEvent(new PointerEvent(type, {
-            bubbles: true, cancelable: true, button: type === 'pointermove' ? -1 : 0,
-            buttons: type === 'pointerup' ? 0 : 1,
-            pointerId, isPrimary: true, pointerType: 'mouse', clientX, clientY,
-          }));
-        }
-        try {
-          dispatch('pointerdown', x, y);
-          if (captured) dispatch('pointermove', x + ${dx}, y + ${dy});
-          return { before, visible: rect.width > 0, captured };
-        } finally {
-          if (captured) dispatch('pointerup', x + ${dx}, y + ${dy});
-          delete point.setPointerCapture;
-        }
-      })()`);
-      assert.ok(drag.visible, `Ovládací bod ${index + 1} není vykreslený.`);
-      assert.ok(
-        drag.captured,
-        `Ovládací bod ${index + 1} nepožádal o zachycení ukazatele.`,
-      );
-      await waitFor(
-        async () => {
-          const after = await evaluate(`Array.from(
-          document.querySelectorAll('.eq-settings fieldset')[${index}].querySelectorAll('input[type=number]'),
-          (input) => input.valueAsNumber,
-        )`);
-          return (
-            Math.sign(after[0] - drag.before[0]) === Math.sign(dx) &&
-            Math.sign(after[1] - drag.before[1]) === -Math.sign(dy)
-          );
-        },
-        `Tažení bodu ${index + 1} nezměnilo frekvenci a zesílení v očekávaném směru.`,
-      );
+      await beginEqualizerDrag(evaluate, index, dx, dy);
+      assert.equal(await evaluate('window.sineStarts'), 1);
+      await finishEqualizerDrag(evaluate, 'pointerup', dx, dy);
+    }
+    for (const [type, dx, dy] of [
+      ['pointercancel', -16, 20],
+      ['lostpointercapture', 16, -12],
+    ]) {
+      await beginEqualizerDrag(evaluate, 1, dx, dy);
+      await finishEqualizerDrag(evaluate, type, dx, dy);
+      assert.equal(await evaluate('window.sineStarts'), 1);
     }
     // Isolate the peaking filter on the captured 440 Hz tone.
     for (const index of [0, 2]) {
@@ -518,11 +572,93 @@ try {
     );
   });
 
-  await run(async (evaluate) => {
+  await run(async (evaluate, send) => {
     await waitFor(
       () => evaluate("Boolean(document.querySelector('#spectrum-title'))"),
       'Nahrávka po restartu chybí.',
     );
+    await installEqualizerPointer(evaluate);
+    await evaluate(`(() => {
+      const selector = document.querySelector('.spectrum select');
+      selector.value = '2';
+      selector.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    for (const [width, values, names, targets, pointerType] of [
+      [
+        320,
+        [1000, 6, 1000, 6, 1000, 6],
+        ['Basy', 'Středy', 'Výšky'],
+        [0, 1, 2],
+        'touch',
+      ],
+      [900, [1000, 6, 1120, 6, 4000, 6], ['Basy', 'Středy'], [0, 1], 'mouse'],
+    ]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await checkCharts(evaluate, 'recorder', width);
+      for (const index of targets) {
+        for (const [field, value] of values.entries()) {
+          await evaluate(`window.eqPointer.setField(${field}, ${value})`);
+          await evaluate('document.activeElement.blur()');
+        }
+        const start = await evaluate('window.eqPointer.fields()');
+        assert.deepEqual(start, values);
+        const initial = await evaluate(
+          `window.eqPointer.begin(...window.eqPointer.hit(0, 1), '${pointerType}')`,
+        );
+        assert.ok(!initial.captured);
+        assert.equal(
+          await evaluate('document.activeElement.textContent'),
+          names[0],
+        );
+        assert.deepEqual(
+          await evaluate(
+            "Array.from(document.querySelectorAll('.eq-overlap-picker button'), (button) => button.textContent)",
+          ),
+          names,
+        );
+        if (width === 900) {
+          const leftX = await evaluate('window.eqPointer.hit(0)[0]');
+          const rightX = await evaluate('window.eqPointer.hit(1)[0]');
+          assert.ok(
+            rightX > leftX,
+            'Body při částečném překrytí mají stejný střed.',
+          );
+        }
+        await evaluate(
+          `document.querySelectorAll('.eq-overlap-picker button')[${index}].click()`,
+        );
+        assert.equal(
+          await evaluate('document.activeElement.dataset.eqBand'),
+          String(index),
+        );
+        assert.deepEqual(await evaluate('window.eqPointer.fields()'), start);
+        await beginEqualizerDrag(
+          evaluate,
+          index,
+          index === 0 ? -32 : 32,
+          18,
+          pointerType,
+        );
+        await finishEqualizerDrag(
+          evaluate,
+          'pointerup',
+          index === 0 ? -32 : 32,
+          18,
+        );
+      }
+    }
+    const beforeKey = await evaluate('window.eqPointer.fields()');
+    await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'ArrowUp', bubbles: true, cancelable: true,
+    }))`);
+    const afterKey = await evaluate('window.eqPointer.fields()');
+    beforeKey[3] = Math.round((beforeKey[3] + 1) * 10) / 10;
+    assert.deepEqual(afterKey, beforeKey);
     await evaluate(
       `[...document.querySelectorAll('button')].find((button) => button.textContent === 'Smazat nahrávku').click()`,
     );

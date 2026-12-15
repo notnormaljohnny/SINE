@@ -4,6 +4,8 @@ import type { EqualizerTaps } from '../../audio/playbackEqualizer';
 import {
   eqCoefficients,
   filterWindow,
+  EQ_LIMIT,
+  EQ_MIN_DB,
   EQ_PRESETS,
   peakAmplitude,
   responseDb,
@@ -38,6 +40,11 @@ import {
 const SMOOTHING_MS = 70;
 const frequencies = [50, 100, 200, 500, 1000, 2000, 5000, 10000];
 const levelsDb = [0, -20, -40, -60, -80];
+const formatGain = new Intl.NumberFormat('cs-CZ', {
+  maximumFractionDigits: 1,
+  signDisplay: 'exceptZero',
+});
+const responseRatio = (db: number) => (EQ_LIMIT - db) / (EQ_LIMIT - EQ_MIN_DB);
 const format = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 2 });
 
 export default function Spectrum({
@@ -66,6 +73,7 @@ export default function Spectrum({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const guideRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLOutputElement>(null);
+  const rangeRef = useRef<HTMLParagraphElement>(null);
   const axisRef = useRef<HTMLDivElement>(null);
   const probe = useRef<{ x: number; y: number } | { bin: number } | null>(null);
   const firstBin = analyzer ? Math.ceil(MIN_HZ / analyzer.binWidth) : 0;
@@ -119,6 +127,7 @@ export default function Spectrum({
     const guide = guideRef.current;
     const tooltip = tooltipRef.current;
     const axis = axisRef.current;
+    const rangeNotice = rangeRef.current;
     if (
       !canvas ||
       !context ||
@@ -155,6 +164,8 @@ export default function Spectrum({
     let filteredLevels: Float64Array | undefined;
     let curveSettings: EqSettings | undefined;
     const response = new Float64Array(257);
+    let responseOutside = false;
+    let coefficients: ReturnType<typeof eqCoefficients> = [];
 
     let lastTimestamp: number | undefined;
 
@@ -193,13 +204,17 @@ export default function Spectrum({
       if (spectrum === 'filtered' && filteredLevels)
         trace(filteredLevels, FILTERED_TRACE, false);
 
-      if (equalizer.enabled && characteristic) {
+      const showResponse = equalizer.enabled && characteristic;
+      if (showResponse) {
         if (curveSettings !== equalizer) {
-          const coefficients = eqCoefficients(equalizer, sampleRate);
+          coefficients = eqCoefficients(equalizer, sampleRate);
           for (let i = 0; i < response.length; i++) {
             const hz = frequencyAt(i / (response.length - 1), maxHz);
-            response[i] = gainRatio(responseDb(coefficients, hz, sampleRate));
+            response[i] = responseDb(coefficients, hz, sampleRate);
           }
+          responseOutside = response.some(
+            (db) => db > EQ_LIMIT || db < EQ_MIN_DB,
+          );
           curveSettings = equalizer;
         }
         context.beginPath();
@@ -212,12 +227,36 @@ export default function Spectrum({
         context.lineWidth = 2 * ratio;
         for (let i = 0; i < response.length; i++) {
           const x = (width * i) / (response.length - 1);
-          const y = Math.max(0.5, Math.min(height - 0.5, response[i] * height));
+          const y = responseRatio(response[i]) * height;
           if (i === 0) context.moveTo(x, y);
           else context.lineTo(x, y);
         }
+        // Canvas clips the path at the plot boundary. Dashes mark portions
+        // beyond that boundary without flattening the actual curve.
         context.stroke();
+        if (responseOutside) {
+          context.fillStyle = EQ_TRACE;
+          const step = 7 * ratio;
+          for (let x = 0; x < width; x += step) {
+            const index = (x / width) * (response.length - 1);
+            const left = Math.floor(index);
+            const db =
+              response[left] +
+              (response[left + 1] - response[left]) * (index - left);
+            if (db > EQ_LIMIT || db < EQ_MIN_DB) {
+              context.fillRect(
+                x,
+                db > EQ_LIMIT ? 0 : height - 3 * ratio,
+                4 * ratio,
+                3 * ratio,
+              );
+            }
+          }
+        }
       }
+      const hideNotice = !showResponse || !responseOutside;
+      if (rangeNotice && rangeNotice.hidden !== hideNotice)
+        rangeNotice.hidden = hideNotice;
 
       function trace(levels: Float64Array, color: string, fill: boolean) {
         const baseline = height - 0.5;
@@ -275,14 +314,19 @@ export default function Spectrum({
     function updateProbe() {
       if (!tooltip || !canvas || !guide || !view) return;
       const point = probe.current;
-      const { spectrum } = display.current;
+      const { spectrum, equalizer, characteristic } = display.current;
+      const showResponse = equalizer.enabled && characteristic;
       const measuredLevels =
         spectrum === 'filtered'
           ? filteredLevels
           : spectrum === 'original'
             ? view.measured
             : undefined;
-      if (point === null || !measuredLevels || firstBin > lastBin) {
+      if (
+        point === null ||
+        (!measuredLevels && !showResponse) ||
+        firstBin > lastBin
+      ) {
         guide.hidden = true;
         tooltip.hidden = true;
         return;
@@ -292,25 +336,52 @@ export default function Spectrum({
         'bin' in point
           ? point.bin
           : nearestBin(pointerHz ?? MIN_HZ, binWidth, firstBin, lastBin);
-      const measured = measuredLevels[bin];
-      const range = measured > 1 ? ' (nad rozsahem grafu)' : '';
-      const valueText = `FFT bin ${bin} (${formatFrequency(bin * binWidth, binWidth)}) · ${formatDbfs(measured)} okamžitě${range}`;
-      const cursor =
-        pointerHz === null
+      const measured = measuredLevels?.[bin];
+      const range =
+        measured !== undefined && measured > 1 ? ' (nad rozsahem grafu)' : '';
+      const db = showResponse
+        ? responseDb(coefficients, pointerHz ?? bin * binWidth, sampleRate)
+        : undefined;
+      const responseRange =
+        db !== undefined && (db > EQ_LIMIT || db < EQ_MIN_DB)
+          ? ' (mimo rozsah grafu)'
+          : '';
+      const fftText = `FFT bin ${bin} (${formatFrequency(bin * binWidth, binWidth)})`;
+      const valueText = [
+        measured === undefined
           ? ''
+          : `${fftText} · ${formatDbfs(measured)} okamžitě${range}`,
+        db === undefined
+          ? ''
+          : `Účinek ekvalizéru ${formatGain.format(db)} dB${responseRange}`,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const frequency =
+        pointerHz === null
+          ? measured === undefined
+            ? `${formatFrequency(bin * binWidth, binWidth)} · `
+            : ''
           : `Kurzor ${formatFrequency(pointerHz, binWidth)} · `;
-      const text = `${cursor}${valueText}${position && spectrum === 'original' ? ' · křivka vyhlazená' : ''}`;
+      const text = `${frequency}${valueText}${measured !== undefined && position && spectrum === 'original' ? ' · křivka vyhlazená' : ''}`;
       if (tooltip.textContent !== text) tooltip.textContent = text;
       if (canvas.getAttribute('aria-valuenow') !== String(bin))
         canvas.setAttribute('aria-valuenow', String(bin));
-      if (canvas.getAttribute('aria-valuetext') !== valueText)
-        canvas.setAttribute('aria-valuetext', valueText);
-      const x = xRatios[bin - firstBin];
+      const accessibleValue =
+        measured === undefined ? `${fftText} · ${valueText}` : valueText;
+      if (canvas.getAttribute('aria-valuetext') !== accessibleValue)
+        canvas.setAttribute('aria-valuetext', accessibleValue);
+      const x =
+        measured === undefined && pointerHz !== null
+          ? frequencyRatio(pointerHz, maxHz)
+          : xRatios[bin - firstBin];
       const y =
-        spectrumY(
-          spectrum === 'original' ? view.levels[bin] : measured,
-          canvas.height,
-        ) / canvas.height;
+        measured === undefined
+          ? gainRatio(db ?? 0)
+          : spectrumY(
+              spectrum === 'original' ? view.levels[bin] : measured,
+              canvas.height,
+            ) / canvas.height;
       guide.style.left = `${x * 100}%`;
       guide.style.top = `${y * 100}%`;
       guide.hidden = false;
@@ -681,6 +752,10 @@ export default function Spectrum({
               </li>
             </ul>
           )}
+          <p ref={rangeRef} role="status" hidden>
+            Fialové značky na okraji ukazují, kde účinek ekvalizéru pokračuje
+            mimo rozsah −48 až +12 dB. Skutečnou hodnotu ukáže sonda.
+          </p>
           <EqualizerBandControls
             key={presetRevision}
             settings={equalizer}
@@ -692,8 +767,8 @@ export default function Spectrum({
               {position
                 ? 'Upravené spektrum ukazuje měřený výstup včetně ochrany hlasitosti.'
                 : 'Upravené spektrum je náhled z vybraného úseku včetně ochrany hlasitosti.'}{' '}
-              Charakteristika v dB ukazuje účinek filtrů před touto ochranou.
-              Sonda měří právě zobrazený signál.
+              Charakteristika v dB ukazuje účinek filtrů před touto ochranou. V
+              sondě patří dBFS zobrazenému signálu a dB účinku ekvalizéru.
             </p>
           )}
         </figure>

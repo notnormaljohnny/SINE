@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import {
   BANDS,
   bandLimits,
@@ -39,6 +39,33 @@ export function EqualizerPoints({
   const drag = useRef<{ id: number; band: Band; x: number; y: number } | null>(
     null,
   );
+
+  const picker = useRef<HTMLDivElement>(null);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const [overlap, setOverlap] = useState<{ bands: Band[]; trigger: Band }>();
+  const [front, setFront] = useState<Band>();
+
+  useEffect(() => {
+    if (!overlap) return;
+    picker.current?.querySelector('button')?.focus({ preventScroll: true });
+    function dismiss(event: globalThis.PointerEvent) {
+      if (event.target instanceof Node && !plot.current?.contains(event.target))
+        setOverlap(undefined);
+    }
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [overlap]);
+
+  function finish(
+    event: PointerEvent<HTMLButtonElement>,
+    band: Band,
+    commit = false,
+  ) {
+    if (drag.current?.id !== event.pointerId) return;
+    if (commit) move(event, band);
+    drag.current = null;
+    setFront(undefined);
+  }
 
   function move(event: PointerEvent<HTMLButtonElement>, band: Band) {
     const active = drag.current;
@@ -84,7 +111,11 @@ export function EqualizerPoints({
           <button
             key={band}
             type="button"
-            className="eq-point"
+            ref={(button) => {
+              buttons.current[band] = button;
+            }}
+            data-eq-band={band}
+            className={band === front ? 'eq-point eq-point--front' : 'eq-point'}
             style={{ left: `${100 * x}%`, top: `${100 * y}%`, color }}
             aria-label={`${name}, ${hz} Hz, ${gain} dB`}
             aria-describedby="eq-keyboard-help"
@@ -94,8 +125,21 @@ export function EqualizerPoints({
                 return;
               const bounds = plot.current?.getBoundingClientRect();
               if (!bounds?.width || !bounds.height) return;
-              event.currentTarget.focus({ preventScroll: true });
               event.preventDefault();
+              const hits = document.elementsFromPoint?.(
+                event.clientX,
+                event.clientY,
+              );
+              const bands = BANDS.filter((candidate) =>
+                hits?.some((element) => element === buttons.current[candidate]),
+              );
+              if (bands.length > 1 && band !== front) {
+                setFront(undefined);
+                setOverlap({ bands, trigger: band });
+                return;
+              }
+              setOverlap(undefined);
+              event.currentTarget.focus({ preventScroll: true });
               event.currentTarget.setPointerCapture(event.pointerId);
               drag.current = {
                 id: event.pointerId,
@@ -105,18 +149,9 @@ export function EqualizerPoints({
               };
             }}
             onPointerMove={(event) => move(event, band)}
-            onPointerUp={(event) => {
-              if (drag.current?.id === event.pointerId) {
-                move(event, band);
-                drag.current = null;
-              }
-            }}
-            onPointerCancel={(event) => {
-              if (drag.current?.id === event.pointerId) drag.current = null;
-            }}
-            onLostPointerCapture={(event) => {
-              if (drag.current?.id === event.pointerId) drag.current = null;
-            }}
+            onPointerUp={(event) => finish(event, band, true)}
+            onPointerCancel={(event) => finish(event, band)}
+            onLostPointerCapture={(event) => finish(event, band)}
             onClick={(event) => {
               // Native keyboard activation toggles; a pointer uses the
               // checkbox below or activates the filter by moving the point.
@@ -155,6 +190,40 @@ export function EqualizerPoints({
           </button>
         );
       })}
+      {overlap && (
+        <div
+          ref={picker}
+          className="eq-overlap-picker"
+          role="group"
+          aria-label="Výběr překrývajícího se pásma"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            setOverlap(undefined);
+            buttons.current[overlap.trigger]?.focus({ preventScroll: true });
+          }}
+          onBlur={(event) => {
+            if (
+              event.relatedTarget &&
+              !event.currentTarget.contains(event.relatedTarget)
+            )
+              setOverlap(undefined);
+          }}
+        >
+          {overlap.bands.map((band) => (
+            <button
+              type="button"
+              key={band}
+              onClick={() => {
+                setFront(band);
+                setOverlap(undefined);
+                buttons.current[band]?.focus({ preventScroll: true });
+              }}
+            >
+              {EQ_FILTERS[band].name}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -260,7 +329,8 @@ export function EqualizerBandControls({
     <>
       <p id="eq-keyboard-help">
         Pohybuj body v grafu. Šipky vlevo a vpravo mění frekvenci, šipky nahoru
-        a dolů mění zesílení. Mezerník zapíná nebo vypíná filtr.
+        a dolů mění zesílení. Mezerník zapíná nebo vypíná filtr. Když se body
+        překrývají, klepnutím vyber pásmo a potom bod přetáhni.
       </p>
       <div className="eq-settings">
         {BANDS.map((band) => {
