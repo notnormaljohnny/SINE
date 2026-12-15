@@ -1,4 +1,4 @@
-import type { EqSettings } from '../dsp/equalizer';
+import { peakAmplitude, type EqSettings } from '../dsp/equalizer';
 import {
   createPlaybackEqualizer,
   type EqualizerTaps,
@@ -88,6 +88,7 @@ export async function playPcm(
       let started = 0;
       let settings = readEqualizer?.();
       const supportedRate = context.sampleRate === pcm.sampleRate;
+      const inputPeak = settings ? peakAmplitude(pcm.channels[0]) : 0;
       let offset = 0;
       finish = resolve;
       let loop = preview?.loop ?? false;
@@ -113,7 +114,7 @@ export async function playPcm(
           equalizer?.close();
           equalizer =
             settings && supportedRate
-              ? createPlaybackEqualizer(context, settings)
+              ? createPlaybackEqualizer(context, settings, inputPeak)
               : undefined;
           node.connect(equalizer?.input ?? context.destination);
           node.onended = () => {

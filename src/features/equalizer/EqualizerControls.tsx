@@ -2,10 +2,8 @@ import { useRef, useState, type PointerEvent } from 'react';
 import {
   BANDS,
   bandLimits,
-  eqGain,
   EQ_FILTERS,
   EQ_LIMIT,
-  EQ_MIN_DB,
   EQ_PRESETS,
   setBand,
   type Band,
@@ -15,14 +13,15 @@ import { frequencyAt, frequencyRatio } from '../analyzer/spectrumScale';
 
 export const EQ_TRACE = '#623b88';
 export const FILTERED_TRACE = '#a23526';
-export const EQ_TICKS = [12, 0, -12, -24];
+const EQ_MIN_DB = -48;
+export const EQ_TICKS = [12, 0, -12, -24, -36, EQ_MIN_DB];
 
 export function gainRatio(db: number) {
   return Math.max(0, Math.min(1, (EQ_LIMIT - db) / (EQ_LIMIT - EQ_MIN_DB)));
 }
 
 export function gainAt(ratio: number) {
-  return eqGain(EQ_LIMIT - (EQ_LIMIT - EQ_MIN_DB) * ratio);
+  return EQ_LIMIT - (EQ_LIMIT - EQ_MIN_DB) * Math.max(0, Math.min(1, ratio));
 }
 
 export function EqualizerPoints({
@@ -57,13 +56,16 @@ export function EqualizerPoints({
     const next = setBand(
       settings,
       band,
-      { hz: frequencyAt(x - active.x, maxHz), on: true },
+      {
+        hz: frequencyAt(x - active.x, maxHz),
+        gain: gainAt(y - active.y),
+        on: true,
+      },
       rate,
     );
-    if (band === 1) next.gain = gainAt(y - active.y);
     if (
       next.bands[band].hz !== settings.bands[band].hz ||
-      next.gain !== settings.gain
+      next.bands[band].gain !== settings.bands[band].gain
     )
       change(next);
   }
@@ -73,9 +75,8 @@ export function EqualizerPoints({
       {BANDS.map((band) => {
         const { min, max } = bandLimits(band, rate);
         if (max < min) return null;
-        const { on } = settings.bands[band];
+        const { on, gain } = settings.bands[band];
         const hz = Math.min(max, settings.bands[band].hz);
-        const gain = band === 1 ? settings.gain : -3.01;
         const x = frequencyRatio(hz, maxHz);
         const y = gainRatio(gain);
         const { name, color } = EQ_FILTERS[band];
@@ -85,7 +86,7 @@ export function EqualizerPoints({
             type="button"
             className="eq-point"
             style={{ left: `${100 * x}%`, top: `${100 * y}%`, color }}
-            aria-label={`${name}, ${hz} Hz${band === 1 ? `, ${gain} dB` : ''}`}
+            aria-label={`${name}, ${hz} Hz, ${gain} dB`}
             aria-describedby="eq-keyboard-help"
             aria-pressed={on}
             onPointerDown={(event) => {
@@ -127,7 +128,7 @@ export function EqualizerPoints({
                 event.key === 'ArrowLeft' || event.key === 'ArrowRight';
               const vertical =
                 event.key === 'ArrowUp' || event.key === 'ArrowDown';
-              if (!horizontal && !(vertical && band === 1)) return;
+              if (!horizontal && !vertical) return;
               event.preventDefault();
               const direction =
                 event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 1;
@@ -138,11 +139,15 @@ export function EqualizerPoints({
               const next = setBand(
                 settings,
                 band,
-                { hz: horizontal ? hz + direction * step : hz, on: true },
+                {
+                  hz: horizontal ? hz + direction * step : hz,
+                  gain: vertical
+                    ? gain + direction * (event.shiftKey ? 3 : 1)
+                    : gain,
+                  on: true,
+                },
                 rate,
               );
-              if (vertical)
-                next.gain = eqGain(gain + direction * (event.shiftKey ? 3 : 1));
               change(next);
             }}
           >
@@ -205,14 +210,13 @@ export function EqualizerControls({
   change: (next: EqSettings) => void;
   rate: number;
 }) {
-  const preset = EQ_PRESETS.findIndex(
-    ({ settings: saved }) =>
-      saved.gain === settings.gain &&
-      BANDS.every(
-        (band) =>
-          saved.bands[band].on === settings.bands[band].on &&
-          saved.bands[band].hz === settings.bands[band].hz,
-      ),
+  const preset = EQ_PRESETS.findIndex(({ settings: saved }) =>
+    BANDS.every(
+      (band) =>
+        saved.bands[band].on === settings.bands[band].on &&
+        saved.bands[band].hz === settings.bands[band].hz &&
+        saved.bands[band].gain === settings.bands[band].gain,
+    ),
   );
   return (
     <>
@@ -255,17 +259,16 @@ export function EqualizerControls({
       {settings.enabled && (
         <>
           <p id="eq-keyboard-help">
-            Pohybuj body v grafu. Šipky vlevo a vpravo mění frekvenci, u
-            prostředního bodu šipky nahoru a dolů mění zesílení. Mezerník zapíná
-            nebo vypíná filtr.
+            Pohybuj body v grafu. Šipky vlevo a vpravo mění frekvenci, šipky
+            nahoru a dolů mění zesílení. Mezerník zapíná nebo vypíná filtr.
           </p>
           <div className="eq-settings">
             {BANDS.map((band) => {
               const { min, max } = bandLimits(band, rate);
-              const { name } = EQ_FILTERS[band];
+              const { name, minGain } = EQ_FILTERS[band];
               if (max < min)
                 return <p key={band}>{name} je mimo rozsah záznamu.</p>;
-              const { hz, on } = settings.bands[band];
+              const { hz, on, gain } = settings.bands[band];
               return (
                 <fieldset key={band}>
                   <legend>
@@ -302,31 +305,28 @@ export function EqualizerControls({
                       }
                     />
                   </label>
-                  {band === 1 && (
-                    <label>
-                      {' '}
-                      Zesílení (dB){' '}
-                      <NumberControl
-                        name="Zesílení středů v dB"
-                        min={-EQ_LIMIT}
-                        max={EQ_LIMIT}
-                        step={0.1}
-                        value={settings.gain}
-                        change={(value) =>
-                          change({ ...settings, gain: eqGain(value) })
-                        }
-                      />
-                    </label>
-                  )}
+                  <label>
+                    {' '}
+                    Zesílení (dB){' '}
+                    <NumberControl
+                      name={`${name} zesílení v dB`}
+                      min={minGain}
+                      max={EQ_LIMIT}
+                      step={0.1}
+                      value={gain}
+                      change={(value) =>
+                        change(setBand(settings, band, { gain: value }, rate))
+                      }
+                    />
+                  </label>
                 </fieldset>
               );
             })}
           </div>
           <p>
-            Mezní frekvence určuje, kde filtr začíná výrazněji tlumit. Horní
-            propust ubírá basy, dolní propust ubírá výšky a prostřední filtr
-            mění oblast kolem zvolené frekvence. Fialová křivka ukazuje jejich
-            společný účinek. Předvolby jsou zjednodušené ukázky.
+            Basy mění oblast pod zvolenou frekvencí a výšky oblast nad ní.
+            Středy mění oblast kolem zvolené frekvence. Velký útlum krajních
+            pásem ponechá převážně zvuk z druhé strany přechodu.
           </p>
         </>
       )}

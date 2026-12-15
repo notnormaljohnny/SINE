@@ -19,14 +19,14 @@ function measure(
   settings: EqSettings,
   hz: number,
   rate: number,
-  amplitude = 0.1,
+  amplitude = 0.05,
 ) {
   const x = Float32Array.from(
     { length: rate / 4 },
     (_, i) => amplitude * Math.sin((2 * Math.PI * hz * i) / rate),
   );
   const out = new Float32Array(rate / 8);
-  filterWindow(x, x.length - out.length, out, settings, rate);
+  filterWindow(x, x.length - out.length, out, settings, rate, amplitude);
   const energy = (samples: Float32Array) =>
     samples.reduce((sum, value) => sum + value ** 2, 0);
   return (
@@ -34,50 +34,41 @@ function measure(
   );
 }
 
-const high = setBand(
-  { ...DEFAULT_EQ, enabled: true },
-  0,
-  { hz: 500, on: true },
-  48000,
-);
-const low = EQ_PRESETS[1].settings;
-const mid = setBand(
-  { ...DEFAULT_EQ, enabled: true, gain: -8 },
-  1,
-  { on: true },
-  48000,
-);
+const active = { ...DEFAULT_EQ, enabled: true };
+const bass = setBand(active, 0, { hz: 400, gain: 12, on: true }, 48000);
+const highs = setBand(active, 2, { hz: 3000, gain: 12, on: true }, 48000);
+const dark = setBand(active, 2, { hz: 100, gain: -48, on: true }, 48000);
+const thin = setBand(active, 0, { hz: 10000, gain: -48, on: true }, 48000);
+const mid = setBand(active, 1, { gain: -8, on: true }, 48000);
 const radio = EQ_PRESETS[2].settings;
 
 it.each([32000, 48000, 96000])(
-  'shoduje měřenou sinusoidu s charakteristikou a ochranou při %d Hz',
+  'shoduje měřenou sinusoidu s charakteristikou při %d Hz',
   (rate) => {
     for (const [settings, hz] of [
-      [high, 100],
-      [high, 500],
-      [low, 4000],
-      [low, 800],
+      [bass, 50],
+      [bass, 400],
+      [highs, 12000],
+      [dark, 1000],
+      [thin, 250],
       [mid, 1000],
       [radio, 1400],
     ] as const) {
       const expected =
         responseDb(eqCoefficients(settings, rate), hz, rate) +
-        20 * Math.log10(outputGain(settings, rate));
+        20 * Math.log10(outputGain(settings, rate, 0.05));
       expect(measure(settings, hz, rate)).toBeCloseTo(expected, 1);
     }
-    expect(measure(high, 100, rate)).toBeLessThan(-26);
-    expect(measure(low, 4000, rate)).toBeLessThan(-26);
-    expect(responseDb(eqCoefficients(high, rate), 500, rate)).toBeCloseTo(
-      -3.01,
-    );
-    expect(responseDb(eqCoefficients(low, rate), 800, rate)).toBeCloseTo(-3.01);
-    expect(responseDb(eqCoefficients(radio, rate), 1400, rate)).toBeGreaterThan(
-      3,
-    );
+    expect(measure(bass, 50, rate)).toBeCloseTo(12, 0);
+    expect(measure(highs, 12000, rate)).toBeGreaterThan(11.9);
+    expect(measure(dark, 1000, rate)).toBeLessThan(-46);
+    expect(measure(dark, 20, rate)).toBeGreaterThan(-2);
+    expect(measure(thin, 250, rate)).toBeLessThan(-47);
+    expect(measure(thin, 14000, rate)).toBeGreaterThan(-24);
   },
 );
 
-it('kombinuje účinky v dB, zachová původní vzorky při bypassu a omezí přebuzení', () => {
+it('kombinuje účinky v dB a zachová původní vzorky při bypassu nebo při nulovém gainu', () => {
   const rate = 48000;
   const hz = 500;
   const combined = eqCoefficients(radio, rate);
@@ -86,27 +77,37 @@ it('kombinuje účinky v dB, zachová původní vzorky při bypassu a omezí př
   );
   const samples = Float32Array.of(1.05, -0.5, 0.1);
   const result = new Float32Array(samples.length);
-  for (const settings of [
-    { ...radio, enabled: false },
-    { ...DEFAULT_EQ, enabled: true },
-  ]) {
+  const zero = setBand(active, 0, { on: true, gain: 0 }, rate);
+  for (const settings of [{ ...radio, enabled: false }, active, zero]) {
     expect(responseDb(eqCoefficients(settings, rate), hz, rate)).toBe(0);
-    filterWindow(samples, 0, result, settings, rate);
+    filterWindow(samples, 0, result, settings, rate, 1.05);
     expect(result).toEqual(samples);
   }
-  filterWindow(Float32Array.of(10, -5, 3), 0, result, radio, rate);
+});
+
+it('při společném zesílení ponechá tichý vstup bez kompenzace a chrání silný vstup', () => {
+  const rate = 48000;
+  let boosted = setBand(bass, 1, { gain: 12, on: true }, rate);
+  boosted = setBand(boosted, 2, { gain: 12, on: true }, rate);
+  expect(outputGain(boosted, rate, 0.01)).toBe(1);
+  expect(outputGain(boosted, rate, 1)).toBeCloseTo(0.875 * 10 ** (-36 / 20));
+  const result = new Float32Array(3);
+  filterWindow(Float32Array.of(10, -5, 3), 0, result, boosted, rate, 10);
   expect(result.every((sample) => Math.abs(sample) < 1)).toBe(true);
 });
 
 it('omezuje krajní polohy a mapuje frekvenci a zesílení nezávisle', () => {
   const rate = 8000;
-  let settings = setBand(radio, 0, { hz: -100 }, rate);
-  settings = setBand(settings, 2, { hz: 20000 }, rate);
-  expect(settings.bands.map(({ hz }) => hz)).toEqual([20, 1400, 3992]);
+  let settings = setBand(radio, 0, { hz: 12000, gain: -100 }, rate);
+  settings = setBand(settings, 2, { hz: 1, gain: 50 }, rate);
+  settings = setBand(settings, 1, { gain: -100 }, rate);
+  expect(settings.bands.map(({ hz }) => hz)).toEqual([3992, 1400, 100]);
+  expect(settings.bands.map(({ gain }) => gain)).toEqual([-48, -12, 12]);
   expect(Number.isFinite(measure(settings, 1500, rate))).toBe(true);
   for (const hz of [20, 200, 2000, 20000])
     expect(frequencyAt(frequencyRatio(hz, 20000), 20000)).toBeCloseTo(hz);
-  for (const db of [-12, 0, 12]) expect(gainAt(gainRatio(db))).toBe(db);
+  for (const db of [-48, -12, 0, 12])
+    expect(gainAt(gainRatio(db))).toBeCloseTo(db);
   expect(gainAt(-1)).toBe(12);
-  expect(gainAt(1)).toBe(-12);
+  expect(gainAt(1)).toBe(-48);
 });

@@ -316,7 +316,7 @@ try {
       await evaluate(
         `Array.from(document.querySelectorAll('.spectrum fieldset input[type=number]'), (input) => input.valueAsNumber)`,
       ),
-      [500, 1400, 4, 2500],
+      [500, -30, 1400, 4, 2500, -30],
     );
     for (const width of [320, 900]) {
       await send('Emulation.setDeviceMetricsOverride', {
@@ -343,9 +343,9 @@ try {
       'Spektrum nezměřilo skutečný chráněný výstup filtru.',
     );
     for (const [index, dx, dy] of [
-      [0, 45, 0],
+      [0, 45, -8],
       [1, 25, -18],
-      [2, -60, 0],
+      [2, -60, 8],
     ]) {
       const from = await evaluate(`(() => {
         const point = document.querySelectorAll('.eq-point')[${index}];

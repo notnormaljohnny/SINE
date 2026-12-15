@@ -4,6 +4,7 @@ import type { EqualizerTaps } from '../../audio/playbackEqualizer';
 import {
   eqCoefficients,
   filterWindow,
+  peakAmplitude,
   responseDb,
   type EqSettings,
 } from '../../dsp/equalizer';
@@ -81,15 +82,19 @@ export default function Spectrum({
     return { levels: initial.amplitudes.slice(), measured: initial.amplitudes };
   }, [analyzer]);
 
-  const [original, showOriginal] = useState(true);
-  const [filtered, showFiltered] = useState(true);
-  const display = useRef({ equalizer, original, filtered });
+  const inputPeak = useMemo(() => peakAmplitude(channels[0]), [channels]);
+  const [selection, selectSpectrum] = useState<'original' | 'filtered' | null>(
+    'filtered',
+  );
+  const [characteristic, showCharacteristic] = useState(true);
+  const spectrum = equalizer.enabled ? selection : 'original';
+  const display = useRef({ equalizer, spectrum, characteristic });
   const refresh = useRef<() => void>(undefined);
 
   useEffect(() => {
-    display.current = { equalizer, original, filtered };
+    display.current = { equalizer, spectrum, characteristic };
     refresh.current?.();
-  }, [equalizer, original, filtered]);
+  }, [equalizer, spectrum, characteristic]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -166,12 +171,12 @@ export default function Spectrum({
       context.stroke();
 
       if (!xRatios.length) return;
-      const { equalizer, original, filtered } = display.current;
-      if (original || !equalizer.enabled) trace(levels, '#222', true);
-      if (equalizer.enabled && filtered && filteredLevels)
+      const { equalizer, spectrum, characteristic } = display.current;
+      if (spectrum === 'original') trace(levels, '#222', true);
+      if (spectrum === 'filtered' && filteredLevels)
         trace(filteredLevels, FILTERED_TRACE, false);
 
-      if (equalizer.enabled) {
+      if (equalizer.enabled && characteristic) {
         if (curveSettings !== equalizer) {
           const coefficients = eqCoefficients(equalizer, sampleRate);
           for (let i = 0; i < response.length; i++) {
@@ -253,7 +258,14 @@ export default function Spectrum({
     function updateProbe() {
       if (!tooltip || !canvas || !guide || !view) return;
       const point = probe.current;
-      if (point === null || firstBin > lastBin) {
+      const { spectrum } = display.current;
+      const measuredLevels =
+        spectrum === 'filtered'
+          ? filteredLevels
+          : spectrum === 'original'
+            ? view.measured
+            : undefined;
+      if (point === null || !measuredLevels || firstBin > lastBin) {
         guide.hidden = true;
         tooltip.hidden = true;
         return;
@@ -263,21 +275,25 @@ export default function Spectrum({
         'bin' in point
           ? point.bin
           : nearestBin(pointerHz ?? MIN_HZ, binWidth, firstBin, lastBin);
-      const measured = view.measured[bin];
+      const measured = measuredLevels[bin];
       const range = measured > 1 ? ' (nad rozsahem grafu)' : '';
       const valueText = `FFT bin ${bin} (${formatFrequency(bin * binWidth, binWidth)}) · ${formatDbfs(measured)} okamžitě${range}`;
       const cursor =
         pointerHz === null
           ? ''
           : `Kurzor ${formatFrequency(pointerHz, binWidth)} · `;
-      const text = `${cursor}${valueText}${position ? ' · křivka vyhlazená' : ''}`;
+      const text = `${cursor}${valueText}${position && spectrum === 'original' ? ' · křivka vyhlazená' : ''}`;
       if (tooltip.textContent !== text) tooltip.textContent = text;
       if (canvas.getAttribute('aria-valuenow') !== String(bin))
         canvas.setAttribute('aria-valuenow', String(bin));
       if (canvas.getAttribute('aria-valuetext') !== valueText)
         canvas.setAttribute('aria-valuetext', valueText);
       const x = xRatios[bin - firstBin];
-      const y = spectrumY(view.levels[bin], canvas.height) / canvas.height;
+      const y =
+        spectrumY(
+          spectrum === 'original' ? view.levels[bin] : measured,
+          canvas.height,
+        ) / canvas.height;
       guide.style.left = `${x * 100}%`;
       guide.style.top = `${y * 100}%`;
       guide.hidden = false;
@@ -401,7 +417,7 @@ export default function Spectrum({
         !selected ||
         !previewAnalyzer ||
         !display.current.equalizer.enabled ||
-        !display.current.filtered
+        display.current.spectrum !== 'filtered'
       )
         return;
       filterWindow(
@@ -410,6 +426,7 @@ export default function Spectrum({
         queuedOutput,
         display.current.equalizer,
         sampleRate,
+        inputPeak,
       );
       filteredLevels = previewAnalyzer.atFrame(0, true)?.amplitudes;
     }
@@ -426,9 +443,10 @@ export default function Spectrum({
       if (measured) {
         taps.read(drySamples, audibleSamples);
         spectrum = dryAnalyzer.atFrame(0, true);
-        filteredLevels = display.current.filtered
-          ? audibleAnalyzer.atFrame(0, true)?.amplitudes
-          : undefined;
+        filteredLevels =
+          display.current.spectrum === 'filtered'
+            ? audibleAnalyzer.atFrame(0, true)?.amplitudes
+            : undefined;
       } else {
         filteredLevels = undefined;
       }
@@ -455,7 +473,7 @@ export default function Spectrum({
         !position &&
         previewId === undefined &&
         display.current.equalizer.enabled &&
-        display.current.filtered
+        display.current.spectrum === 'filtered'
       ) {
         previewId = requestAnimationFrame(() => {
           previewId = undefined;
@@ -483,6 +501,7 @@ export default function Spectrum({
   }, [
     analyzer,
     channels,
+    inputPeak,
     taps,
     view,
     firstBin,
@@ -601,9 +620,11 @@ export default function Spectrum({
                 <label>
                   <input
                     type="checkbox"
-                    checked={original}
+                    checked={selection === 'original'}
                     onChange={(event) =>
-                      showOriginal(event.currentTarget.checked)
+                      selectSpectrum(
+                        event.currentTarget.checked ? 'original' : null,
+                      )
                     }
                   />{' '}
                   Původní zvuk
@@ -613,16 +634,27 @@ export default function Spectrum({
                 <label>
                   <input
                     type="checkbox"
-                    checked={filtered}
+                    checked={selection === 'filtered'}
                     onChange={(event) =>
-                      showFiltered(event.currentTarget.checked)
+                      selectSpectrum(
+                        event.currentTarget.checked ? 'filtered' : null,
+                      )
                     }
                   />{' '}
                   <span style={{ color: FILTERED_TRACE }}>Upravený zvuk</span>
                 </label>
               </li>
               <li>
-                <span style={{ color: EQ_TRACE }}>Účinek ekvalizéru</span>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={characteristic}
+                    onChange={(event) =>
+                      showCharacteristic(event.currentTarget.checked)
+                    }
+                  />{' '}
+                  <span style={{ color: EQ_TRACE }}>Účinek ekvalizéru</span>
+                </label>
               </li>
             </ul>
           )}
@@ -637,7 +669,7 @@ export default function Spectrum({
                 ? 'Upravené spektrum ukazuje měřený výstup včetně ochrany hlasitosti.'
                 : 'Upravené spektrum je náhled z vybraného úseku včetně ochrany hlasitosti.'}{' '}
               Charakteristika v dB ukazuje účinek filtrů před touto ochranou.
-              Sonda měří původní zvuk.
+              Sonda měří právě zobrazený signál.
             </p>
           )}
         </figure>

@@ -4,7 +4,6 @@ import {
   EQ_FILTERS,
   limitSample,
   outputGain,
-  PASS_Q_DB,
   type EqSettings,
 } from '../dsp/equalizer';
 import { FFT_SIZE } from '../dsp/spectrum';
@@ -25,6 +24,7 @@ export type EqualizerTaps = {
 export function createPlaybackEqualizer(
   context: AudioContext,
   initial: EqSettings,
+  inputPeak: number,
 ) {
   const sampleRate = context.sampleRate;
   const input = context.createAnalyser();
@@ -40,7 +40,7 @@ export function createPlaybackEqualizer(
   const stages = BANDS.map((band) => {
     const filter = context.createBiquadFilter();
     filter.type = EQ_FILTERS[band].type;
-    filter.Q.value = band === 1 ? 1 : PASS_Q_DB;
+    if (band === 1) filter.Q.value = 1;
     const direct = context.createGain();
     const filtered = context.createGain();
     const sum = context.createGain();
@@ -81,14 +81,14 @@ export function createPlaybackEqualizer(
     const effective = availableBands(settings, sampleRate);
     for (const band of BANDS) {
       const { filter, direct, filtered } = stages[band];
-      const { hz, on } = effective[band];
+      const { hz, on, gain } = effective[band];
       apply(filter.frequency, hz);
-      if (band === 1) apply(filter.gain, settings.gain);
+      apply(filter.gain, gain);
       apply(filtered.gain, Number(on));
       apply(direct.gain, Number(!on));
     }
     const active = effective.some(({ on }) => on);
-    apply(headroom.gain, outputGain(settings, sampleRate));
+    apply(headroom.gain, outputGain(settings, sampleRate, inputPeak));
     apply(bypass.gain, Number(!active));
     apply(wet.gain, Number(active));
   }

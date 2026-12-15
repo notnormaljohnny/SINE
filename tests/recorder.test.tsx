@@ -806,8 +806,8 @@ describe('modul nahrávání v DOM', () => {
     expect(tooltip.hidden).toBe(true);
   });
 
-  it('zobrazuje verzi 0.7.0 a přepíná přístupné záložky klávesnicí', async () => {
-    expect(container.textContent).toContain('Vývojová verze 0.7.0');
+  it('zobrazuje verzi 0.7.1 a přepíná přístupné záložky klávesnicí', async () => {
+    expect(container.textContent).toContain('Vývojová verze 0.7.1');
     const tabs = [
       ...container.querySelectorAll<HTMLButtonElement>('[role=tab]'),
     ];
@@ -1473,6 +1473,7 @@ describe('modul nahrávání v DOM', () => {
     const disconnectGraph = vi.fn();
     const graphNode = () => ({ connect: vi.fn(), disconnect: disconnectGraph });
     const params = Array.from({ length: 3 }, param);
+    const bandGains = Array.from({ length: 3 }, param);
     const gains: ReturnType<typeof param>[] = [];
     let band = 0;
     vi.stubGlobal(
@@ -1489,8 +1490,8 @@ describe('modul nahrávání v DOM', () => {
         createBiquadFilter() {
           return {
             ...graphNode(),
-            frequency: params[band++],
-            gain: param(),
+            frequency: params[band],
+            gain: bandGains[band++],
             Q: param(),
           };
         }
@@ -1519,16 +1520,17 @@ describe('modul nahrávání v DOM', () => {
     expect(graph.querySelectorAll('canvas')).toHaveLength(1);
     expect(graph.textContent).toContain('Spektrum (dBFS)');
     expect(graph.textContent).toContain('Účinek EQ (dB)');
-    expect(
-      graph.querySelector('[aria-label="Ořez výšek v Hz"]'),
-    ).toHaveProperty('value', '800');
+    expect(graph.querySelector('[aria-label="Výšky v Hz"]')).toHaveProperty(
+      'value',
+      '800',
+    );
     await choose(2);
     expect(
       [...graph.querySelectorAll('.eq-point')].map((point) =>
         point.getAttribute('aria-pressed'),
       ),
     ).toEqual(['true', 'true', 'true']);
-    expect(graph.querySelector('[aria-label="Ořez basů v Hz"]')).toHaveProperty(
+    expect(graph.querySelector('[aria-label="Basy v Hz"]')).toHaveProperty(
       'value',
       '500',
     );
@@ -1540,9 +1542,34 @@ describe('modul nahrávání v DOM', () => {
         new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
       ),
     );
+    await act(async () =>
+      point.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }),
+      ),
+    );
+    expect(bandGains[0].setTargetAtTime).toHaveBeenLastCalledWith(
+      -29,
+      0,
+      0.008,
+    );
+    const treble = graph.querySelector<HTMLInputElement>(
+      '[aria-label="Výšky zesílení v dB"]',
+    )!;
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      setValue.call(treble, '8');
+      treble.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(bandGains[2].setTargetAtTime).toHaveBeenLastCalledWith(8, 0, 0.008);
+    expect(
+      graph.querySelectorAll('.eq-point')[2].getAttribute('aria-label'),
+    ).toContain('8 dB');
     expect(params[0].setTargetAtTime).toHaveBeenLastCalledWith(510, 0, 0.008);
     expect(select.selectedOptions[0].textContent).toBe('Vlastní');
-    expect(graph.querySelector('[aria-label="Ořez basů v Hz"]')).toHaveProperty(
+    expect(graph.querySelector('[aria-label="Basy v Hz"]')).toHaveProperty(
       'value',
       '510',
     );
@@ -1561,7 +1588,7 @@ describe('modul nahrávání v DOM', () => {
         .querySelector<HTMLInputElement>('.analysis-controls input')
         ?.click(),
     );
-    expect(graph.querySelector('[aria-label="Ořez basů v Hz"]')).toHaveProperty(
+    expect(graph.querySelector('[aria-label="Basy v Hz"]')).toHaveProperty(
       'value',
       '510',
     );
@@ -1620,7 +1647,7 @@ describe('modul nahrávání v DOM', () => {
     )!;
     expect(frequency.valueAsNumber).toBeGreaterThan(1000);
     const gain = chart.querySelector<HTMLInputElement>(
-      '[aria-label="Zesílení středů v dB"]',
+      '[aria-label="Středy zesílení v dB"]',
     )!;
     expect(gain.valueAsNumber).toBeGreaterThan(9);
     await pointer('pointercancel', 280, 5);
@@ -1630,6 +1657,60 @@ describe('modul nahrávání v DOM', () => {
     expect(
       chart.querySelector('.spectrum-tooltip')?.hasAttribute('hidden'),
     ).toBe(true);
+  });
+
+  it('vykresluje jen vybrané spektrum a nezávisle přepíná charakteristiku', async () => {
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const chart = container.querySelector('.spectrum')!;
+    await act(async () =>
+      chart
+        .querySelector<HTMLInputElement>('.analysis-controls input')
+        ?.click(),
+    );
+    const [original, filtered, curve] =
+      chart.querySelectorAll<HTMLInputElement>('.eq-legend input');
+    const strokeColors: string[] = [];
+    drawing.stroke.mockImplementation(() => {
+      strokeColors.push(
+        (drawing as unknown as CanvasRenderingContext2D).strokeStyle as string,
+      );
+    });
+    function repaint() {
+      strokeColors.length = 0;
+      raf.mock.lastCall?.[0](performance.now());
+    }
+    expect([original.checked, filtered.checked, curve.checked]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    await act(async () => original.click());
+    expect([original.checked, filtered.checked, curve.checked]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(strokeColors).toContain('#222');
+    expect(strokeColors).not.toContain('#a23526');
+    await act(async () => filtered.click());
+    repaint();
+    expect([original.checked, filtered.checked, curve.checked]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(strokeColors).toContain('#a23526');
+    expect(strokeColors).not.toContain('#222');
+    strokeColors.length = 0;
+    await act(async () => curve.click());
+    expect(strokeColors).toContain('#a23526');
+    expect(strokeColors).not.toContain('#623b88');
+    strokeColors.length = 0;
+    await act(async () => filtered.click());
+    expect(strokeColors).not.toContain('#a23526');
+    expect(strokeColors).not.toContain('#222');
+    drawing.stroke.mockReset();
   });
 
   it('ignoruje pozdní načtení po nahrání a smazání', async () => {
