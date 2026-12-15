@@ -1,11 +1,11 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 
 export const WAVE_COLORS = [
-  '#8ceadc',
-  '#f5cd7a',
-  '#b7a5ff',
-  '#ffa79a',
-  '#9fbfff',
+  '#075a9c',
+  '#99530d',
+  '#7043a8',
+  '#a32f55',
+  '#176653',
 ];
 const milliseconds = new Intl.NumberFormat('cs-CZ', {
   maximumFractionDigits: 2,
@@ -67,7 +67,7 @@ export default function WavePlot({
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       context.clearRect(0, 0, width, height);
-      context.strokeStyle = '#52717b';
+      context.strokeStyle = '#bcbcbc';
       context.lineWidth = ratio;
       context.beginPath();
       context.moveTo(0, height / 2);

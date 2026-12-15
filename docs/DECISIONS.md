@@ -32,3 +32,9 @@
 1. **Záložky bez routeru.** Rekordér sdílí jeden stav s rozkladem a změna záložky ukončí skrytý zvuk. Nastavení experimentů zůstávají v paměti otevřené aplikace.
 2. **Jedna lokální nahrávka.** IndexedDB ukládá aktuální mono PCM a jeho vzorkovací frekvenci. Zápis a mazání potvrzuje dokončená transakce.
 3. **Aditivní syntéza.** Společná funkce řídí časové grafy i přehrávané PCM. Zeslabení používá stejný poměr pro všechny složky.
+
+## SINE-007
+
+1. **Deset sekund mono PCM.** Limitu dosáhne AudioWorklet počtem nasbíraných vzorků. MediaRecorder se zastaví časovačem a dekódované PCM se omezí podle skutečné vzorkovací frekvence. Schéma IndexedDB zůstává kompatibilní se staršími nahrávkami.
+2. **Grafický ekvalizér v rekordéru.** Jeden přehrávací řetězec s aktualizovatelnými biquady umožňuje měnit EQ bez restartu zvuku. Živé spektrum se měří před filtry a za ochranou hlasitosti. V klidu se filtruje jen vybraný výřez. Upravené vzorky aplikace neukládá.
+3. **Vykreslení od 20 Hz.** Hranice datové oblasti je 20 Hz. Křivka začíná interpolací mezi sousedními biny a sonda nadále ukazuje data vybraného FFT binu.

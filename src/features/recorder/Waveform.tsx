@@ -121,14 +121,14 @@ export default function Waveform({
       context.moveTo(0, height / 2);
       context.lineTo(width, height / 2);
       context.lineWidth = ratio;
-      context.strokeStyle = '#52717b';
+      context.strokeStyle = '#bcbcbc';
       context.stroke();
 
       const scale = analyser ? amplitudeScale(history) : envelope.scale;
       const step = width / columns;
       const y = (value: number) => height / 2 - (value / scale) * height * 0.44;
       context.beginPath();
-      context.strokeStyle = '#8ceadc';
+      context.strokeStyle = '#222';
       context.lineWidth = step;
       for (
         let column = 0;
@@ -258,12 +258,18 @@ export default function Waveform({
       </div>
       <div
         className="waveform-axis"
-        aria-label={pcm ? 'Čas nahrávky' : 'Čas od 0 do 5 sekund'}
+        aria-label={
+          pcm ? 'Čas nahrávky' : `Čas od 0 do ${MAX_RECORDING_SECONDS} sekund`
+        }
       >
-        {(pcm ? [0, 2.5, 5] : [0, 1, 2, 3, 4, 5]).map((index) => (
-          <span key={index}>
-            {pcm ? formatSeconds.format((index * pcm.duration) / 5) : index} s
-          </span>
+        {(pcm
+          ? [0, pcm.duration / 2, pcm.duration]
+          : Array.from(
+              { length: 6 },
+              (_, index) => (index * MAX_RECORDING_SECONDS) / 5,
+            )
+        ).map((index) => (
+          <span key={index}>{formatSeconds.format(index)} s</span>
         ))}
       </div>
     </figure>

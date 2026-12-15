@@ -50,7 +50,7 @@ function openWindow() {
     height: 850,
     minWidth: 360,
     minHeight: 480,
-    backgroundColor: '#0c151c',
+    backgroundColor: '#fff',
     webPreferences,
   });
   const contents = window.webContents;

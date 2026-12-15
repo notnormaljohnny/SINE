@@ -24,6 +24,95 @@ async function waitFor(getValue, description) {
   throw new Error(description);
 }
 
+async function installEqualizerPointer(evaluate) {
+  await evaluate(`(() => {
+    const points = () => document.querySelectorAll('.eq-point');
+    window.eqPointer = {
+      fields: () => Array.from(
+        document.querySelectorAll('.eq-settings input[type=number]'),
+        (input) => input.valueAsNumber,
+      ),
+      setField(index, value) {
+        const input = document.querySelectorAll('.eq-settings input[type=number]')[index];
+        input.focus({ preventScroll: true });
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, String(value));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      },
+      hit(index, otherIndex = index) {
+        document.querySelector('.spectrum-plot').scrollIntoView({ block: 'center' });
+        const rect = points()[index].getBoundingClientRect();
+        const other = points()[otherIndex].getBoundingClientRect();
+        return [(rect.left + other.right) / 2, (rect.top + other.bottom) / 2];
+      },
+      begin(x, y, pointerType) {
+        const target = document.elementFromPoint(x, y);
+        const pointerId = 41;
+        let captured = false;
+        // The browser chooses the hit target. Synthetic events still need a
+        // capture shim because no platform pointer is active.
+        const dispatch = (type, dx, dy, buttons) => target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true, cancelable: true, button: type === 'pointermove' ? -1 : 0,
+            buttons, pointerId, isPrimary: true, pointerType, clientX: x + dx, clientY: y + dy,
+          }),
+        );
+        target.setPointerCapture = (id) => { captured = id === pointerId; };
+        try {
+          dispatch('pointerdown', 0, 0, 1);
+          window.eqPointer.dispatch = dispatch;
+          return { captured, band: target.dataset.eqBand };
+        } finally {
+          delete target.setPointerCapture;
+        }
+      },
+    };
+  })()`);
+}
+
+async function beginEqualizerDrag(
+  evaluate,
+  index,
+  dx,
+  dy,
+  pointerType = 'mouse',
+) {
+  const before = await evaluate('window.eqPointer.fields()');
+  const drag = await evaluate(
+    `window.eqPointer.begin(...window.eqPointer.hit(${index}), '${pointerType}')`,
+  );
+  assert.equal(drag.band, String(index), 'Hit test nevybral zamýšlený bod.');
+  assert.ok(drag.captured, 'Bod nepožádal o zachycení ukazatele.');
+  await evaluate(`window.eqPointer.dispatch('pointermove', ${dx}, ${dy}, 1)`);
+  await waitFor(
+    async () => {
+      const after = await evaluate('window.eqPointer.fields()');
+      return (
+        Math.sign(after[index * 2] - before[index * 2]) === Math.sign(dx) &&
+        Math.sign(after[index * 2 + 1] - before[index * 2 + 1]) ===
+          -Math.sign(dy)
+      );
+    },
+    `Bod ${index + 1} nezměnil hodnoty v očekávaném směru před ukončením tažení.`,
+  );
+  const after = await evaluate('window.eqPointer.fields()');
+  for (const other of [0, 1, 2].filter((band) => band !== index))
+    assert.deepEqual(
+      after.slice(other * 2, other * 2 + 2),
+      before.slice(other * 2, other * 2 + 2),
+    );
+}
+
+async function finishEqualizerDrag(evaluate, type, dx, dy) {
+  const before = await evaluate('window.eqPointer.fields()');
+  await evaluate(`window.eqPointer.dispatch('${type}', ${dx}, ${dy}, 0)`);
+  const after = await evaluate('window.eqPointer.fields()');
+  assert.deepEqual(after, before);
+  await evaluate(
+    `window.eqPointer.dispatch('pointermove', ${dx + 40}, ${dy + 30}, 0)`,
+  );
+  assert.deepEqual(await evaluate('window.eqPointer.fields()'), after);
+}
+
 async function run(check) {
   const portFile = join(profile, 'DevToolsActivePort');
   await rm(portFile, { force: true });
@@ -32,6 +121,9 @@ async function run(check) {
     [
       `--user-data-dir=${profile}`,
       '--remote-debugging-port=0',
+      // Keep Canvas and audio checks independent of test window visibility.
+      '--disable-backgrounding-occluded-windows',
+      '--disable-background-timer-throttling',
       '--proxy-server=http://127.0.0.1:9',
       '--proxy-bypass-list=<-loopback>',
     ],
@@ -78,7 +170,12 @@ async function run(check) {
       return new Promise((resolve, reject) => {
         const timeout = setTimeout(() => {
           socket.removeEventListener('message', receive);
-          reject(new Error(`Electron neodpověděl na ${method}.`));
+          const detail = params.expression?.trim().slice(0, 120);
+          reject(
+            new Error(
+              `Electron neodpověděl na ${method}${detail ? ` (${detail})` : ''}.`,
+            ),
+          );
         }, 8000);
         function receive(event) {
           const message = JSON.parse(event.data);
@@ -145,21 +242,63 @@ async function run(check) {
   }
 }
 
+async function checkCharts(evaluate, panel, width) {
+  await evaluate(`document.querySelector('#tab-${panel}').click()`);
+  await waitFor(
+    () =>
+      evaluate(`(() => {
+        const canvases = [...document.querySelectorAll('#${panel} canvas')];
+        return canvases.length > 0 && canvases.every((canvas) =>
+          canvas.clientWidth > 0 && Math.abs(canvas.width / devicePixelRatio - canvas.clientWidth) <= 1);
+      })()`),
+    `Grafy panelu ${panel} se nevešly do rozměrů okna.`,
+  );
+  const view = await evaluate(`(() => {
+    const panel = document.querySelector('#${panel}');
+    const styles = getComputedStyle(document.documentElement);
+    const canvases = [...panel.querySelectorAll('canvas')];
+    return {
+      width: document.documentElement.scrollWidth,
+      page: styles.backgroundColor,
+      scheme: styles.colorScheme,
+      plots: canvases.every((canvas) => {
+        if (getComputedStyle(canvas).backgroundColor !== 'rgb(255, 255, 255)') return false;
+        const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+        for (let index = 0; index < data.length; index += 4) {
+          const brightness = 0.21 * data[index] + 0.72 * data[index + 1] + 0.07 * data[index + 2];
+          if (255 - (255 - brightness) * data[index + 3] / 255 < 150) return true;
+        }
+        return false;
+      }),
+    };
+  })()`);
+  assert.equal(view.page, 'rgb(255, 255, 255)');
+  assert.equal(view.scheme, 'light');
+  assert.ok(view.width <= width, `Panel ${panel} přetéká při ${width} px.`);
+  assert.ok(view.plots, `Panel ${panel} nezobrazuje čitelné křivky na bílé.`);
+}
+
 try {
   await run(async (evaluate, send) => {
-    // Replace only the microphone with a 440 Hz test source. The packaged
+    // Replace only the microphone with four known tones. The packaged
     // renderer still executes its actual capture, worklet and IndexedDB code.
     await evaluate(`(() => {
       navigator.mediaDevices.getUserMedia = async () => {
         const context = new AudioContext();
-        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        gain.gain.value = 0.055;
         const output = context.createMediaStreamDestination();
-        oscillator.frequency.value = 440;
-        oscillator.connect(output);
-        oscillator.start();
+        gain.connect(output);
+        const tones = [120, 440, 1400, 6400].map((hz) => {
+          const tone = context.createOscillator();
+          tone.frequency.value = hz;
+          tone.connect(gain);
+          tone.start();
+          return tone;
+        });
         const [track] = output.stream.getAudioTracks();
         const stop = track.stop.bind(track);
-        track.stop = () => { stop(); oscillator.stop(); void context.close(); };
+        track.stop = () => { stop(); tones.forEach((tone) => tone.stop()); void context.close(); };
         await context.resume();
         return output.stream;
       };
@@ -168,12 +307,13 @@ try {
       document.querySelector('.recorder-controls button').click();
     })()`);
     await waitFor(
-      () => evaluate(`document.querySelector('progress')?.value < 4.9`),
+      () =>
+        evaluate(
+          `(() => { const progress = document.querySelector('progress'); return progress && progress.value < progress.max - 0.1; })()`,
+        ),
       'AudioWorklet nedodal skutečné PCM.',
     );
-    await evaluate(
-      `[...document.querySelectorAll('button')].find((button) => button.textContent === 'Zastavit nahrávání').click()`,
-    );
+    assert.equal(await evaluate("document.querySelector('progress').max"), 10);
     await waitFor(
       () =>
         evaluate(
@@ -185,6 +325,244 @@ try {
       await evaluate("document.querySelector('.signal-details').textContent"),
       /Počet kanálů1/,
     );
+    const details = await evaluate(`Array.from(
+      document.querySelectorAll('.signal-details dd'),
+      (item) => item.textContent,
+    )`);
+    const integer = (text) => Number(text.replace(/[^0-9]/g, ''));
+    assert.equal(details[0], '10 s');
+    assert.equal(integer(details[3]), 10 * integer(details[1]));
+
+    await send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: 'dark' }],
+    });
+    for (const width of [900, 320]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      for (const panel of ['recorder', 'fourier', 'synthesis'])
+        await checkCharts(evaluate, panel, width);
+    }
+    await evaluate(`(() => {
+      const current = document.querySelector('#tab-synthesis');
+      current.focus();
+      current.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    })()`);
+    assert.equal(
+      await evaluate(
+        "document.activeElement.id === 'tab-recorder' && document.activeElement.getAttribute('aria-selected') === 'true'",
+      ),
+      true,
+    );
+    const probe = await evaluate(`(() => {
+      const canvas = document.querySelector('.spectrum canvas');
+      const bounds = canvas.getBoundingClientRect();
+      canvas.dispatchEvent(new PointerEvent('pointermove', {
+        clientX: bounds.left,
+        clientY: bounds.top + bounds.height / 2,
+      }));
+      return {
+        label: document.querySelector('.spectrum-axis span').textContent,
+        text: document.querySelector('.spectrum-tooltip').textContent,
+        guide: !document.querySelector('.spectrum-guide').hidden,
+      };
+    })()`);
+    assert.equal(probe.label, '20 Hz');
+    assert.match(probe.text, /Kurzor ≈ 20 Hz · FFT bin/);
+    assert.ok(probe.guide);
+
+    await evaluate("document.querySelector('#tab-fourier').click()");
+    const from = await evaluate(`(() => {
+      const selection = document.querySelector('.analysis-window');
+      selection.focus();
+      const position = selection.getAttribute('aria-valuenow');
+      selection.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      return position;
+    })()`);
+    const selection = await evaluate(`(() => {
+      const item = document.querySelector('.analysis-window');
+      return {
+        outline: getComputedStyle(item).outlineColor,
+        width: item.getBoundingClientRect().width,
+        position: item.getAttribute('aria-valuenow'),
+      };
+    })()`);
+    assert.equal(selection.outline, 'rgb(21, 86, 154)');
+    assert.ok(selection.width >= 2);
+    assert.notEqual(selection.position, from);
+    await evaluate("document.querySelector('#tab-recorder').click()");
+    const options = await evaluate(`(() => {
+      const preset = document.querySelector('[aria-label="Předvolba ekvalizéru"]');
+      const chart = document.querySelector('.spectrum-chart');
+      return {
+        above: preset.getBoundingClientRect().bottom <= chart.getBoundingClientRect().top,
+        visible: preset.getBoundingClientRect().width > 0 && getComputedStyle(preset).visibility === 'visible',
+        names: Array.from(preset.options, (option) => option.textContent),
+        selected: preset.value,
+      };
+    })()`);
+    assert.deepEqual(options, {
+      above: true,
+      visible: true,
+      names: ['Původní zvuk', 'Pod vodou', 'Vysílačka', 'Telefon', 'Vlastní'],
+      selected: '0',
+    });
+    async function choosePreset(index) {
+      await evaluate(`(() => {
+        const preset = document.querySelector('[aria-label="Předvolba ekvalizéru"]');
+        preset.value = '${index}';
+        preset.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+    }
+    await choosePreset(2);
+    await evaluate(`(() => {
+      window.sineStarts = 0;
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.sineStarts++;
+        return start.apply(this, args);
+      };
+      window.sineReadings = [];
+      const read = AnalyserNode.prototype.getFloatTimeDomainData;
+      const weights = [120, 440, 1400, 6400].map((hz) => {
+        const sine = new Float64Array(4096);
+        const cosine = new Float64Array(4096);
+        for (let frame = 0; frame < 4096; frame++) {
+          const hann = 0.5 - 0.5 * Math.cos(2 * Math.PI * frame / 4096);
+          const phase = 2 * Math.PI * hz * frame / ${integer(details[1])};
+          sine[frame] = hann * Math.sin(phase);
+          cosine[frame] = hann * Math.cos(phase);
+        }
+        return { sine, cosine };
+      });
+      AnalyserNode.prototype.getFloatTimeDomainData = function (samples) {
+        read.call(this, samples);
+        if (samples.length !== 4096) return;
+        const peak = samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+        const magnitudes = weights.map(({ sine, cosine }) => {
+          let real = 0;
+          let imaginary = 0;
+          for (let frame = 0; frame < samples.length; frame++) {
+            real += samples[frame] * cosine[frame];
+            imaginary += samples[frame] * sine[frame];
+          }
+          return Math.hypot(real, imaginary);
+        });
+        window.sineReadings.push({ peak, magnitudes });
+        if (window.sineReadings.length > 4) window.sineReadings.shift();
+      };
+    })()`);
+    const fields = () =>
+      evaluate(
+        `Array.from(document.querySelectorAll('.spectrum fieldset input[type=number]'), (input) => input.valueAsNumber)`,
+      );
+    assert.deepEqual(await fields(), [450, -36, 1400, 10, 3000, -36]);
+    for (const width of [320, 900]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await checkCharts(evaluate, 'recorder', width);
+      assert.match(
+        await evaluate("document.querySelector('.spectrum-units').textContent"),
+        /dBFS.*dB\)/,
+      );
+    }
+    await evaluate(
+      `[...document.querySelectorAll('#recorder button')].find((button) => button.textContent === 'Přehrát nahrávku').click()`,
+    );
+    for (const [index, expectedFields, expectedDb] of [
+      [2, [450, -36, 1400, 10, 3000, -36], [-34.7, -17.3, 1.9, -30]],
+      [1, [250, 3, 1000, -6, 600, -36], [2.3, -14, -35.1, -36.1]],
+      [3, [300, -36, 1500, 0, 3400, -36], [-31.8, -11.7, -4.9, -28.8]],
+      [0, [250, 0, 1000, 0, 4000, 0], [0, 0, 0, 0]],
+    ]) {
+      await choosePreset(index);
+      assert.deepEqual(await fields(), expectedFields);
+      await waitFor(
+        () =>
+          evaluate(`(() => {
+        const [dry, wet] = window.sineReadings.slice(-2);
+        if (!dry || !wet || wet.peak > 1 || dry.magnitudes.some((value) => value < 30)) return false;
+        return ${JSON.stringify(expectedDb)}.every((expected, bin) =>
+          Math.abs(20 * Math.log10(wet.magnitudes[bin] / dry.magnitudes[bin]) - expected) < 1);
+      })()`),
+        `Živý výstup zvukové předvolby ${index} neodpovídá očekávanému účinku.`,
+      );
+    }
+    assert.equal(await evaluate('window.sineStarts'), 1);
+    await choosePreset(2);
+    await installEqualizerPointer(evaluate);
+    for (const [index, dx, dy] of [
+      [0, 45, -8],
+      [1, 25, -18],
+      [2, -60, 8],
+    ]) {
+      await beginEqualizerDrag(evaluate, index, dx, dy);
+      assert.equal(await evaluate('window.sineStarts'), 1);
+      await finishEqualizerDrag(evaluate, 'pointerup', dx, dy);
+    }
+    for (const [type, dx, dy] of [
+      ['pointercancel', -16, 20],
+      ['lostpointercapture', 16, -12],
+    ]) {
+      await beginEqualizerDrag(evaluate, 1, dx, dy);
+      await finishEqualizerDrag(evaluate, type, dx, dy);
+      assert.equal(await evaluate('window.sineStarts'), 1);
+    }
+    // Isolate the peaking filter on the captured 440 Hz tone.
+    for (const index of [0, 2]) {
+      await evaluate(
+        `document.querySelectorAll('.eq-settings fieldset')[${index}].querySelector('input[type=checkbox]').click()`,
+      );
+    }
+    for (const [index, value] of [
+      [0, 440],
+      [1, -48],
+    ]) {
+      await evaluate(`(() => {
+        const input = document.querySelectorAll('.eq-settings fieldset')[1].querySelectorAll('input[type=number]')[${index}];
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${value}');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+    }
+    await waitFor(
+      () =>
+        evaluate(`(() => {
+        const [dry, wet] = window.sineReadings.slice(-2);
+        if (!dry || !wet || dry.magnitudes[1] < 30) return false;
+        return Math.abs(20 * Math.log10(wet.magnitudes[1] / dry.magnitudes[1]) + 48) < 1;
+      })()`),
+      'Středový filtr při 440 Hz nedosáhl skutečného útlumu −48 dB.',
+    );
+    assert.equal(await evaluate('window.sineStarts'), 1);
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.spectrum select').selectedOptions[0].textContent",
+      ),
+      'Vlastní',
+    );
+    await evaluate(
+      "document.querySelector('.spectrum .analysis-controls input').click()",
+    );
+    assert.equal(
+      await evaluate("document.querySelectorAll('.eq-point').length"),
+      0,
+    );
+    assert.equal(await evaluate('window.sineStarts'), 1);
+    await evaluate("document.querySelector('#tab-fourier').click()");
+    assert.match(
+      await evaluate(
+        "document.querySelector('#recorder [role=status]').textContent",
+      ),
+      /pozastavené/,
+    );
+    await send('Emulation.clearDeviceMetricsOverride');
     await send('Page.reload');
     await waitFor(
       () =>
@@ -194,11 +572,93 @@ try {
     );
   });
 
-  await run(async (evaluate) => {
+  await run(async (evaluate, send) => {
     await waitFor(
       () => evaluate("Boolean(document.querySelector('#spectrum-title'))"),
       'Nahrávka po restartu chybí.',
     );
+    await installEqualizerPointer(evaluate);
+    await evaluate(`(() => {
+      const selector = document.querySelector('.spectrum select');
+      selector.value = '2';
+      selector.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    for (const [width, values, names, targets, pointerType] of [
+      [
+        320,
+        [1000, 6, 1000, 6, 1000, 6],
+        ['Basy', 'Středy', 'Výšky'],
+        [0, 1, 2],
+        'touch',
+      ],
+      [900, [1000, 6, 1120, 6, 4000, 6], ['Basy', 'Středy'], [0, 1], 'mouse'],
+    ]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await checkCharts(evaluate, 'recorder', width);
+      for (const index of targets) {
+        for (const [field, value] of values.entries()) {
+          await evaluate(`window.eqPointer.setField(${field}, ${value})`);
+          await evaluate('document.activeElement.blur()');
+        }
+        const start = await evaluate('window.eqPointer.fields()');
+        assert.deepEqual(start, values);
+        const initial = await evaluate(
+          `window.eqPointer.begin(...window.eqPointer.hit(0, 1), '${pointerType}')`,
+        );
+        assert.ok(!initial.captured);
+        assert.equal(
+          await evaluate('document.activeElement.textContent'),
+          names[0],
+        );
+        assert.deepEqual(
+          await evaluate(
+            "Array.from(document.querySelectorAll('.eq-overlap-picker button'), (button) => button.textContent)",
+          ),
+          names,
+        );
+        if (width === 900) {
+          const leftX = await evaluate('window.eqPointer.hit(0)[0]');
+          const rightX = await evaluate('window.eqPointer.hit(1)[0]');
+          assert.ok(
+            rightX > leftX,
+            'Body při částečném překrytí mají stejný střed.',
+          );
+        }
+        await evaluate(
+          `document.querySelectorAll('.eq-overlap-picker button')[${index}].click()`,
+        );
+        assert.equal(
+          await evaluate('document.activeElement.dataset.eqBand'),
+          String(index),
+        );
+        assert.deepEqual(await evaluate('window.eqPointer.fields()'), start);
+        await beginEqualizerDrag(
+          evaluate,
+          index,
+          index === 0 ? -32 : 32,
+          18,
+          pointerType,
+        );
+        await finishEqualizerDrag(
+          evaluate,
+          'pointerup',
+          index === 0 ? -32 : 32,
+          18,
+        );
+      }
+    }
+    const beforeKey = await evaluate('window.eqPointer.fields()');
+    await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'ArrowUp', bubbles: true, cancelable: true,
+    }))`);
+    const afterKey = await evaluate('window.eqPointer.fields()');
+    beforeKey[3] = Math.round((beforeKey[3] + 1) * 10) / 10;
+    assert.deepEqual(afterKey, beforeKey);
     await evaluate(
       `[...document.querySelectorAll('button')].find((button) => button.textContent === 'Smazat nahrávku').click()`,
     );

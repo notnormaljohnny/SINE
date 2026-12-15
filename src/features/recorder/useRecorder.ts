@@ -11,6 +11,7 @@ import {
   type PcmPreview,
 } from '../../audio/pcmCapture';
 import { playPcm, type PlaybackSession } from '../../audio/playback';
+import { DEFAULT_EQ, type EqSettings } from '../../dsp/equalizer';
 import { MAX_RECORDING_SECONDS, type PcmSignal } from '../../dsp/pcm';
 import type { RecordingStorage } from '../../storage/recordings';
 
@@ -31,6 +32,7 @@ export function useRecorder(storage: RecordingStorage) {
   const positionRef = useRef(0);
   const session = useRef<PlaybackSession | null>(null);
   const [playback, setPlayback] = useState<PlaybackSession | null>(null);
+  const eqRef = useRef(DEFAULT_EQ);
   const operation = useRef<AbortController | null>(null);
   const stopCapture = useRef<(() => void) | null>(null);
 
@@ -248,6 +250,8 @@ export function useRecorder(storage: RecordingStorage) {
           session.current = next;
           setPlayback(next);
         },
+        undefined,
+        () => eqRef.current,
       );
       if (!controller.signal.aborted) {
         updateOffset(pcm.duration);
@@ -302,7 +306,14 @@ export function useRecorder(storage: RecordingStorage) {
     persist();
   }
 
+  function setEqualizer(settings: EqSettings) {
+    eqRef.current = settings;
+    session.current?.setEqualizer?.(settings);
+  }
+
   return {
+    setEqualizer,
+    taps: playback?.taps,
     storageState,
     removeRecording,
     retryStorage: () => persist(lastRecording.current),

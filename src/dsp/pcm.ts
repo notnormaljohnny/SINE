@@ -1,4 +1,4 @@
-export const MAX_RECORDING_SECONDS = 5;
+export const MAX_RECORDING_SECONDS = 10;
 
 export interface PcmSignal {
   readonly sampleRate: number;

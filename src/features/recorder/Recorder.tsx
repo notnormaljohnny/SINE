@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { DEFAULT_EQ } from '../../dsp/equalizer';
 import { MAX_RECORDING_SECONDS } from '../../dsp/pcm';
 import Spectrum from '../analyzer/Spectrum';
 import Waveform from './Waveform';
@@ -33,11 +34,17 @@ export default function Recorder({
     seek,
     offset,
     position,
+    setEqualizer,
+    taps,
     reset,
     storageState,
     removeRecording,
     retryStorage,
   } = recorder;
+  const [eq, setEqState] = useState({
+    settings: DEFAULT_EQ,
+    preset: 0 as number | null,
+  });
   const section = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -71,9 +78,9 @@ export default function Recorder({
     >
       <h2 id="recorder-title">Nahrávání mikrofonem</h2>
       <p>
-        Mikrofon zachytí zvuk jako řadu vzorků. Nahrajte až pět sekund a
-        prozkoumejte, kolik vzorků vzniklo. Nahrávka zůstává uložená pouze ve
-        vašem zařízení. Nikam ji neodesíláme.
+        Mikrofon zachytí zvuk jako řadu vzorků. Nahrajte až{' '}
+        {MAX_RECORDING_SECONDS} sekund a prozkoumejte, kolik vzorků vzniklo.
+        Nahrávka zůstává uložená pouze ve vašem zařízení. Nikam ji neodesíláme.
       </p>
       <p role="status">{statusText[state.status]}</p>
       {state.status === 'error' && (
@@ -156,6 +163,16 @@ export default function Recorder({
           </>
         )}
       </div>
+      <p>
+        Tip: Pro experimentování s ekvalizérem zkus nahrát krátkou větu, několik
+        různých zvuků nebo hudební nástroj. Na složitějším zvuku lépe uslyšíš
+        rozdíly mezi basy, středy a výškami.
+      </p>
+      {!pcm && (
+        <p>
+          Zvukové předvolby najdeš nad frekvenčním spektrem hotové nahrávky.
+        </p>
+      )}
       {state.status === 'recording' && (
         <label className="recording-time">
           Zbývající čas{' '}
@@ -179,7 +196,18 @@ export default function Recorder({
             position={position}
             onSeek={seek}
           />
-          <Spectrum pcm={pcm} offset={offset} position={position} />
+          <Spectrum
+            pcm={pcm}
+            offset={offset}
+            position={position}
+            equalizer={eq.settings}
+            preset={eq.preset}
+            onEqualizer={(settings, preset) => {
+              setEqualizer(settings);
+              setEqState({ settings, preset });
+            }}
+            taps={taps}
+          />
         </>
       )}
       {pcm && (

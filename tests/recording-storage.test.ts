@@ -45,8 +45,14 @@ it('čeká na dokončení transakcí, zachovává pořadí a maže jen aktuáln�
     }),
   });
 
-  const first = monoPcm(Float32Array.of(0.25, -0.5), 48000);
+  const tenSeconds = new Float32Array(480000);
+  tenSeconds[0] = 0.25;
+  tenSeconds[tenSeconds.length - 1] = -0.5;
+  const first = monoPcm(tenSeconds, 48000);
+  // Same schema already used by the five-second recorder.
+  values.set('current', { samples: Float32Array.of(0.25), sampleRate: 32000 });
   const second = monoPcm(Float32Array.of(0.125), 32000);
+  const legacy = recordingStorage.load();
   const save = recordingStorage.save(first);
   const load = recordingStorage.load();
   const replace = recordingStorage.save(second);
@@ -59,31 +65,33 @@ it('čeká na dokončení transakcí, zachovává pořadí a maže jen aktuáln�
     pendingCommits[index]();
   }
   await commit(0);
+  expect(await legacy).toEqual(monoPcm(Float32Array.of(0.25), 32000));
+  await commit(1);
   await save;
   expect(values.get('current')).toEqual({
     samples: first.channels[0],
     sampleRate: 48000,
   });
-  await commit(1);
-  expect(await load).toEqual(first);
   await commit(2);
-  await replace;
+  expect(await load).toEqual(first);
   await commit(3);
-  expect(await replaced).toEqual(second);
+  await replace;
   await commit(4);
-  await remove;
+  expect(await replaced).toEqual(second);
   await commit(5);
+  await remove;
+  await commit(6);
   expect(await empty).toBeUndefined();
   expect(values).toEqual(new Map([['other', 'ponechat']]));
 
   const broken = expect(recordingStorage.save(first)).rejects.toThrow(
     'zrušena',
   );
-  await vi.waitFor(() => expect(failures).toHaveLength(7));
-  failures[6]();
+  await vi.waitFor(() => expect(failures).toHaveLength(8));
+  failures[7]();
   await broken;
   const recovered = recordingStorage.load();
-  await commit(7);
+  await commit(8);
   expect(await recovered).toBeUndefined();
 });
 

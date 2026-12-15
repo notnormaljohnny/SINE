@@ -26,7 +26,28 @@ jobs:
       - run: npm run build
       - run: npm audit --audit-level=high
 
+  ffmpeg-sources:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/cache@v6
+        id: ffmpeg-cache
+        with:
+          path: .ci-ffmpeg-sources
+          key: ffmpeg-sources-${{ hashFiles('scripts/ffmpeg-sources.mjs') }}
+          enableCrossOsArchive: true
+      - if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          node --input-type=module -e "import { cacheFFmpegSources } from './scripts/ffmpeg-sources.mjs'; await cacheFFmpegSources('.ci-ffmpeg-sources')"
+
   desktop-macos:
+    needs: ffmpeg-sources
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -38,7 +59,15 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: npm ci
+      - uses: actions/cache/restore@v6
+        id: ffmpeg-cache
+        with:
+          path: .ci-ffmpeg-sources
+          key: ffmpeg-sources-${{ hashFiles('scripts/ffmpeg-sources.mjs') }}
+          enableCrossOsArchive: true
       - run: npm run desktop:dmg
+        env:
+          SINE_FFMPEG_SOURCE_CACHE: ${{ steps.ffmpeg-cache.outputs.cache-hit == 'true' && '.ci-ffmpeg-sources' || '' }}
       - run: |
           npm run desktop:verify
           mount_dir=$(mktemp -d)
