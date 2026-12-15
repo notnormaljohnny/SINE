@@ -280,6 +280,67 @@ async function checkCharts(evaluate, panel, width) {
 
 try {
   await run(async (evaluate, send) => {
+    assert.equal(
+      await evaluate(
+        "document.querySelector('[role=tab][aria-selected=true]').id",
+      ),
+      'tab-physics',
+    );
+    for (const width of [320, 900]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 2,
+        mobile: false,
+      });
+      await checkCharts(evaluate, 'physics', width);
+    }
+    const physicsButton = (text) =>
+      evaluate(
+        `Array.from(document.querySelectorAll('#physics button')).find((button) => button.textContent === ${JSON.stringify(text)})?.click()`,
+      );
+    await physicsButton('Spustit animaci');
+    const particles = () =>
+      evaluate("document.querySelector('#physics canvas').toDataURL()");
+    const animated = await particles();
+    await waitFor(
+      async () => (await particles()) !== animated,
+      'Částice se nepohybují.',
+    );
+    await physicsButton('Pozastavit animaci');
+    const stopped = await particles();
+    await delay(120);
+    assert.equal(await particles(), stopped);
+    await evaluate(`(() => {
+      const medium = document.querySelector('#physics select');
+      medium.value = 'steel';
+      medium.dispatchEvent(new Event('change', { bubbles: true }));
+      const frequency = document.querySelector('#physics input[type=number]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(frequency, '880');
+      frequency.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    assert.match(
+      await evaluate("document.querySelector('#physics dl').textContent"),
+      /880 Hz.*5.960 m\/s/,
+    );
+    assert.match(
+      await evaluate(
+        "document.querySelector('#physics figure:nth-of-type(2) figcaption').textContent",
+      ),
+      /relativní komprese/,
+    );
+    await physicsButton('Spustit animaci');
+    const resumed = await particles();
+    await waitFor(
+      async () => (await particles()) !== resumed,
+      'Animace se po pauze nerozběhla.',
+    );
+    await evaluate("document.querySelector('#tab-recorder').click()");
+    assert.equal(
+      await evaluate("document.querySelector('#physics').hidden"),
+      true,
+    );
+    await send('Emulation.clearDeviceMetricsOverride');
     // Replace only the microphone with four known tones. The packaged
     // renderer still executes its actual capture, worklet and IndexedDB code.
     await evaluate(`(() => {
@@ -317,16 +378,18 @@ try {
     await waitFor(
       () =>
         evaluate(
-          `document.querySelector('#spectrum-title') && !document.querySelector('[aria-live="polite"]') && document.querySelector('.signal-details')?.textContent`,
+          `document.querySelector('#spectrum-title') && !document.querySelector('[aria-live="polite"]') && document.querySelector('#recorder .signal-details')?.textContent`,
         ),
       'PCM se neuložilo.',
     );
     assert.match(
-      await evaluate("document.querySelector('.signal-details').textContent"),
+      await evaluate(
+        "document.querySelector('#recorder .signal-details').textContent",
+      ),
       /Počet kanálů1/,
     );
     const details = await evaluate(`Array.from(
-      document.querySelectorAll('.signal-details dd'),
+      document.querySelectorAll('#recorder .signal-details dd'),
       (item) => item.textContent,
     )`);
     const integer = (text) => Number(text.replace(/[^0-9]/g, ''));
@@ -353,10 +416,11 @@ try {
     })()`);
     assert.equal(
       await evaluate(
-        "document.activeElement.id === 'tab-recorder' && document.activeElement.getAttribute('aria-selected') === 'true'",
+        "document.activeElement.id === 'tab-physics' && document.activeElement.getAttribute('aria-selected') === 'true'",
       ),
       true,
     );
+    await evaluate("document.querySelector('#tab-recorder').click()");
     const probe = await evaluate(`(() => {
       const canvas = document.querySelector('.spectrum canvas');
       const bounds = canvas.getBoundingClientRect();
@@ -577,6 +641,7 @@ try {
       () => evaluate("Boolean(document.querySelector('#spectrum-title'))"),
       'Nahrávka po restartu chybí.',
     );
+    await evaluate("document.querySelector('#tab-recorder').click()");
     await installEqualizerPointer(evaluate);
     await evaluate(`(() => {
       const selector = document.querySelector('.spectrum select');
@@ -697,7 +762,7 @@ try {
     );
   });
   console.log(
-    'SINE funguje bez sítě: AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
+    'SINE funguje bez sítě: fyzikální simulace, AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
   );
 } finally {
   await rm(profile, { recursive: true, force: true });

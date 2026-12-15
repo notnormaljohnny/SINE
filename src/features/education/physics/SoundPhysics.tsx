@@ -1,0 +1,450 @@
+import { useEffect, useRef, useState } from 'react';
+import { drawParticles, drawSignal } from './drawWave';
+import {
+  advancePhase,
+  clampProbe,
+  createWave,
+  MAX_HZ,
+  MEDIA,
+  MIN_HZ,
+  sampleWave,
+  waveView,
+  type Medium,
+} from './waveModel';
+
+const initial = {
+  medium: 'air' as Medium,
+  frequency: 440,
+  amplitude: 65,
+  fixed: null as number | null,
+  vacuumExtent: (3 * MEDIA.air.speed) / 440,
+  probe: 1,
+};
+const number = new Intl.NumberFormat('cs-CZ', { maximumSignificantDigits: 4 });
+
+export default function SoundPhysics({ active }: { active: boolean }) {
+  const [settings, setSettings] = useState(initial);
+  const [running, setRunning] = useState(
+    () => !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
+  const [frequencyDraft, setFrequencyDraft] = useState<string>();
+  const [slowdown, setSlowdown] = useState(1000);
+  const [highlight, setHighlight] = useState(true);
+  const [phaseDegrees, setPhaseDegrees] = useState(0);
+  const phase = useRef(0);
+  const particleCanvas = useRef<HTMLCanvasElement>(null);
+  const spaceCanvas = useRef<HTMLCanvasElement>(null);
+  const timeCanvas = useRef<HTMLCanvasElement>(null);
+
+  const { medium, frequency, amplitude, fixed, vacuumExtent } = settings;
+  const wave = createWave(medium, frequency, amplitude);
+  const { extent, resolved } = waveView(wave, fixed, vacuumExtent);
+  const probe = settings.probe;
+  const vacuum = medium === 'vacuum';
+  const quantity = medium === 'steel' ? 'relativní komprese' : 'relativní tlak';
+  const probeName = medium === 'air' ? 'virtuální mikrofon' : 'virtuální sonda';
+  const frequencyId = 'physics-frequency';
+
+  function update(patch: Partial<typeof initial>) {
+    setSettings((current) => {
+      const next = { ...current, ...patch };
+      const wave = createWave(next.medium, next.frequency, next.amplitude);
+      const view = waveView(wave, next.fixed, next.vacuumExtent);
+      return { ...next, probe: clampProbe(next.probe, view.extent) };
+    });
+  }
+
+  function reset() {
+    phase.current = 0;
+    setPhaseDegrees(0);
+    setFrequencyDraft(undefined);
+    setSettings({ ...initial });
+    setSlowdown(1000);
+    setHighlight(true);
+    setRunning(
+      !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    );
+  }
+
+  useEffect(() => {
+    const particles = particleCanvas.current;
+    const space = spaceCanvas.current;
+    const timePlot = timeCanvas.current;
+    if (!active || !particles) return;
+
+    const wave = createWave(medium, frequency, amplitude);
+    let frame: number | undefined;
+    let last: number | undefined;
+
+    function draw() {
+      const time = phase.current * wave.period;
+      if (particles)
+        drawParticles(
+          particles,
+          wave,
+          extent,
+          resolved,
+          probe,
+          time,
+          highlight,
+        );
+      if (space)
+        drawSignal(
+          space,
+          (ratio) => sampleWave(wave, ratio * extent, time)!.compression,
+          extent,
+          probe / extent,
+          false,
+          wave.wavelength ?? undefined,
+        );
+      if (timePlot) {
+        const windowSeconds = 3 * wave.period;
+        drawSignal(
+          timePlot,
+          (ratio) =>
+            sampleWave(wave, probe, time + (ratio - 1) * windowSeconds)!
+              .compression,
+          windowSeconds * 1000,
+          1,
+          true,
+        );
+      }
+    }
+
+    function tick(timestamp: number) {
+      if (last !== undefined)
+        phase.current = advancePhase(
+          phase.current,
+          Math.min(50, timestamp - last),
+          wave.hz,
+          slowdown,
+        );
+      last = timestamp;
+      draw();
+      frame = requestAnimationFrame(tick);
+    }
+
+    function syncVisibility() {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
+      last = undefined;
+      if (document.hidden) return;
+      draw();
+      if (running) frame = requestAnimationFrame(tick);
+    }
+
+    const observer = new ResizeObserver(draw);
+    observer.observe(particles);
+    if (space) observer.observe(space);
+    if (timePlot) observer.observe(timePlot);
+    document.addEventListener('visibilitychange', syncVisibility);
+    syncVisibility();
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, [
+    active,
+    medium,
+    frequency,
+    amplitude,
+    probe,
+    extent,
+    resolved,
+    running,
+    slowdown,
+    highlight,
+    phaseDegrees,
+  ]);
+
+  return (
+    <section className="recorder physics" aria-labelledby="physics-title">
+      <h2 id="physics-title">Fyzika zvuku</h2>
+      <h3>Jak se šíří zvuk</h3>
+      <p>
+        Když se membrána pohybuje tam a zpět, rozechvívá částice kolem sebe.
+        Částice kmitají kolem svých míst ve směru šíření. Rozruch se šíří dál, i
+        když jednotlivé částice zůstávají poblíž svých původních míst.
+      </p>
+      <div className="physics-controls">
+        <label>
+          Prostředí
+          <select
+            value={medium}
+            onChange={(event) => {
+              const next = event.currentTarget.value as Medium;
+              update({
+                medium: next,
+                vacuumExtent: next === 'vacuum' ? extent : vacuumExtent,
+              });
+            }}
+          >
+            {Object.entries(MEDIA).map(([id, material]) => (
+              <option key={id} value={id}>
+                {material.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label htmlFor={frequencyId}>
+          Frekvence (Hz)
+          <input
+            id={frequencyId}
+            type="range"
+            min={MIN_HZ}
+            max={MAX_HZ}
+            value={frequency}
+            onChange={(event) => {
+              setFrequencyDraft(undefined);
+              update({ frequency: event.currentTarget.valueAsNumber });
+            }}
+          />
+        </label>
+        <label>
+          Přesná frekvence (Hz)
+          <input
+            type="number"
+            min={MIN_HZ}
+            max={MAX_HZ}
+            value={frequencyDraft ?? frequency}
+            onChange={(event) => {
+              const input = event.currentTarget;
+              setFrequencyDraft(input.value);
+              if (input.validity.valid && Number.isFinite(input.valueAsNumber))
+                update({ frequency: input.valueAsNumber });
+            }}
+            onBlur={(event) => {
+              const value = event.currentTarget.valueAsNumber;
+              if (Number.isFinite(value))
+                update({
+                  frequency: createWave(medium, Math.round(value), amplitude)
+                    .hz,
+                });
+              setFrequencyDraft(undefined);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+          />
+        </label>
+        <label>
+          Relativní amplituda ({amplitude} %)
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={amplitude}
+            onChange={(event) =>
+              update({ amplitude: event.currentTarget.valueAsNumber })
+            }
+          />
+        </label>
+        <label>
+          Prostorové měřítko
+          <select
+            value={fixed === null ? 'auto' : 'fixed'}
+            onChange={(event) =>
+              update({
+                fixed: event.currentTarget.value === 'fixed' ? extent : null,
+              })
+            }
+          >
+            <option value="auto">Automatické</option>
+            <option value="fixed">Pevné</option>
+          </select>
+        </label>
+      </div>
+      <p>
+        Vyšší frekvence znamená více kmitů za sekundu. Větší amplituda obvykle
+        znamená hlasitější zvuk za stejných podmínek. Procenta nastavují sílu
+        modelové vlny.
+      </p>
+      <dl className="signal-details" aria-label="Veličiny vlnění">
+        <div>
+          <dt>Frekvence f</dt>
+          <dd>{number.format(frequency)} Hz</dd>
+        </div>
+        <div>
+          <dt>Perioda T</dt>
+          <dd>{number.format(wave.period * 1000)} ms</dd>
+        </div>
+        <div>
+          <dt>Vlnová délka λ</dt>
+          <dd>
+            {wave.wavelength === null
+              ? 'Nedefinovaná'
+              : `${number.format(wave.wavelength)} m`}
+          </dd>
+        </div>
+        <div>
+          <dt>Rychlost šíření v</dt>
+          <dd>
+            {wave.speed === null
+              ? 'Zvuk se nešíří'
+              : `${number.format(wave.speed)} m/s`}
+          </dd>
+        </div>
+      </dl>
+      <p>
+        Jeden kmit trvá T = 1/f. Vlnová délka λ = v/f je vzdálenost mezi
+        sousedními místy ve stejné fázi, například mezi dvěma zhuštěními.
+        Rozruch urazí jednu vlnovou délku za jednu periodu, tedy v = λf.
+        Rychlosti jsou orientační a závisejí na vlastnostech prostředí. Pro
+        vzduch používáme hodnotu při přibližně 20 °C.
+      </p>
+
+      <div className="physics-controls">
+        <button
+          type="button"
+          onClick={() => {
+            if (running) setPhaseDegrees(phase.current * 360);
+            setRunning(!running);
+          }}
+        >
+          {running ? 'Pozastavit animaci' : 'Spustit animaci'}
+        </button>
+        <label>
+          Rychlost animace
+          <select
+            value={slowdown}
+            onChange={(event) => setSlowdown(Number(event.currentTarget.value))}
+          >
+            <option value={2000}>Pomalá</option>
+            <option value={1000}>Střední</option>
+            <option value={500}>Rychlá</option>
+          </select>
+        </label>
+        <label className="physics-check">
+          <input
+            type="checkbox"
+            checked={highlight}
+            disabled={!resolved}
+            onChange={(event) => setHighlight(event.currentTarget.checked)}
+          />
+          Zvýraznit částice
+        </label>
+        <button type="button" onClick={reset}>
+          Obnovit výchozí nastavení
+        </button>
+        {!running && (
+          <label>
+            Fáze zdroje ({Math.round(phaseDegrees)}°)
+            <input
+              type="range"
+              min={0}
+              max={360}
+              step={1}
+              value={Math.round(phaseDegrees)}
+              onChange={(event) => {
+                const degrees = event.currentTarget.valueAsNumber;
+                phase.current = (degrees / 360) % 1;
+                setPhaseDegrees(degrees);
+              }}
+            />
+          </label>
+        )}
+      </div>
+      <p>
+        Animace běží {number.format(slowdown)}× pomaleji než modelový čas.
+        Výchylky jsou názorně zvětšené a omezené, aby si částice neměnily místa.
+        Grafy používají relativní stupnici od −1 do +1.
+      </p>
+      <figure className="physics-figure">
+        <figcaption>Membrána a částice prostředí</figcaption>
+        <canvas
+          ref={particleCanvas}
+          role="img"
+          aria-label={
+            vacuum
+              ? 'Kmitající membrána ve vakuu bez částic'
+              : 'Vodorovné kmity částic a poloha sondy'
+          }
+        />
+        <p>
+          {vacuum
+            ? 'Membrána kmitá vodorovně.'
+            : 'Směr šíření od membrány doprava →'}
+          {resolved &&
+            highlight &&
+            ' Hnědé částice kmitají kolem vyznačených rovnovážných poloh.'}
+        </p>
+      </figure>
+
+      {vacuum ? (
+        <p>
+          Zdroj může kmitat i ve vakuu. Protože zde ale není látkové prostředí,
+          které by jeho kmitání přenášelo, zvuk se nemůže šířit. Sonda tu nemá
+          žádný signál a tlakové grafy se nezobrazují.
+        </p>
+      ) : (
+        <>
+          <div className="physics-controls">
+            <label>
+              Poloha sondy v metrech · {number.format(probe)} m
+              <input
+                aria-label={`Poloha sondy v metrech (${probeName})`}
+                aria-valuetext={`${number.format(probe)} m`}
+                type="range"
+                min={0}
+                max={extent}
+                step="any"
+                value={probe}
+                onChange={(event) =>
+                  update({ probe: event.currentTarget.valueAsNumber })
+                }
+              />
+            </label>
+          </div>
+          <p>
+            Zelená značka ukazuje, kde měří {probeName}. Rozsah vzdálenosti je 0
+            až {number.format(extent)} m.{' '}
+            {fixed === null
+              ? 'Automatické měřítko ukazuje tři vlnové délky.'
+              : 'Pevné měřítko ponechává stejnou vzdálenost při změně frekvence nebo prostředí.'}
+          </p>
+          {!resolved && (
+            <p role="status">
+              V tomto měřítku je na zobrazení příliš mnoho vln. Částice a
+              prostorový graf se skryly.{' '}
+              <button type="button" onClick={() => update({ fixed: null })}>
+                Vrátit automatické měřítko
+              </button>
+            </p>
+          )}
+          {resolved && (
+            <figure className="physics-figure">
+              <figcaption>Prostorový graf · {quantity}</figcaption>
+              <canvas
+                ref={spaceCanvas}
+                role="img"
+                aria-label={`${quantity} podle vzdálenosti v metrech`}
+              />
+              <p>
+                Graf ukazuje různá místa ve stejném okamžiku. Kladné hodnoty
+                znamenají zhuštění, záporné zředění. Výška křivky znázorňuje
+                {medium === 'steel'
+                  ? ' kompresi oceli, tedy podélné stlačení.'
+                  : ' změnu tlaku.'}{' '}
+                Částice přitom kmitají vodorovně.
+              </p>
+            </figure>
+          )}
+          <figure className="physics-figure">
+            <figcaption>Časový graf v místě sondy · {quantity}</figcaption>
+            <canvas
+              ref={timeCanvas}
+              role="img"
+              aria-label={`${quantity} během tří period v místě sondy`}
+            />
+            <p>
+              Graf ukazuje změnu v jednom místě během času. Zelená tečka vpravo
+              ukazuje stejnou okamžitou hodnotu jako zelená značka v prostorovém
+              grafu. Křivka vychází z aktuálního nastavení modelu.
+            </p>
+          </figure>
+        </>
+      )}
+    </section>
+  );
+}

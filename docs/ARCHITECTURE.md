@@ -64,3 +64,13 @@ V živém režimu dva AnalyserNode poskytují časová okna před filtry a na ko
 Limit nahrávky se zvýšil na deset sekund. IndexedDB dál používá stejnou položku se vzorky a vzorkovací frekvencí. Stávající kratší nahrávky nepotřebují migraci.
 
 Společné CSS ponechává rozložení záložek a ovládacích prvků, osy grafů, překryvy pro kurzory a výběr úseku a viditelné zaměření klávesnicí. Grafy používají bílé pozadí a světlé pomocné čáry, barevné křivky rozlišují data.
+
+## Fyzika zvuku v 0.8.0
+
+Výchozí záložka používá modul `features/education/physics`. `waveModel.ts` počítá periodu, vlnovou délku, rozlišení výřezu a harmonickou vlnu nezávisle na Reactu. `SoundPhysics.tsx` drží parametry i společnou fázi zdroje. Jediná smyčka `requestAnimationFrame` kreslí z jednoho okamžiku do tří Canvasů pomocí `drawWave.ts`. Po opuštění záložky nebo skrytí dokumentu se smyčka zastaví. Pokračuje ze zachované fáze. ResizeObserver upravuje rozlišení plátna podle rozměrů a hustoty pixelů.
+
+Jednorozměrná postupná vlna používá fázi θ = 2π(ft − x/λ). Částice kmitá podle sin θ, relativní tlak nebo komprese podle cos θ. Maximum komprese je tam, kde prostorová derivace výchylky dosahuje záporného extrému. Maximální zobrazovaná výchylka je menší z 30 % rozestupu částic a λ/(8π). Model tak zachová jejich pořadí při libovolné fázi. Poměr modelového a zobrazovaného času je 1:500, 1:1000 nebo 1:2000. Měřítko amplitudy je bezrozměrné a společné pro oba grafy.
+
+Automatické měřítko zobrazuje tři vlnové délky. Pevné zachová vzdálenost v metrech. Nad šest vlnových délek by na jednu vlnu připadalo méně než deset rozestupů částic, proto se skryje zobrazení částic a prostorové křivky. Virtuální sonda při zmenšení rozsahu zůstane uvnitř výřezu. Její časová křivka analyticky ukazuje poslední tři periody při aktuálních parametrech. Identický modelový vzorek tvoří její pravý bod a bod na prostorové křivce. Vakuum používá pouze kmitání zdroje.
+
+Prostředí jsou samostatné homogenní modely s orientačními rychlostmi 343, 1480 a 5960 m/s pro vzduch při 20 °C, vodu a podélnou elastickou vlnu v oceli. Model nepočítá přechody mezi prostředími. V oceli používá relativní kompresi jako popis podélného stlačení. Simulace nepoužívá mikrofon ani zvukový výstup.
