@@ -347,12 +347,28 @@ try {
       [1, 25, -18],
       [2, -60, 8],
     ]) {
-      const from = await evaluate(`(() => {
+      await send('Page.bringToFront');
+      const from = await evaluate(`(async () => {
         const point = document.querySelectorAll('.eq-point')[${index}];
-        point.scrollIntoView({ block: 'center' });
+        point.scrollIntoView({ block: 'center', behavior: 'instant' });
+        // Wait for the emulated viewport and scroll offset to reach the compositor.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const rect = point.getBoundingClientRect();
-        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, value: point.getAttribute('aria-label') };
+        const x = Math.round(rect.x + rect.width / 2);
+        const y = Math.round(rect.y + rect.height / 2);
+        return { x, y, value: point.getAttribute('aria-label'), hit: document.elementFromPoint(x, y) === point };
       })()`);
+      assert.ok(
+        from.hit,
+        `Ovládací bod ${index + 1} není v místě stisku vidět.`,
+      );
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: from.x,
+        y: from.y,
+        button: 'none',
+        buttons: 0,
+      });
       await send('Input.dispatchMouseEvent', {
         type: 'mousePressed',
         x: from.x,
@@ -373,13 +389,6 @@ try {
         });
         await delay(35);
       }
-      await waitFor(
-        async () =>
-          (await evaluate(
-            `document.querySelectorAll('.eq-point')[${index}].getAttribute('aria-label')`,
-          )) !== from.value,
-        `Ovládací bod ${index + 1} nereaguje na tažení.`,
-      );
       await send('Input.dispatchMouseEvent', {
         type: 'mouseReleased',
         x,
@@ -388,6 +397,13 @@ try {
         buttons: 0,
         clickCount: 1,
       });
+      await waitFor(
+        async () =>
+          (await evaluate(
+            `document.querySelectorAll('.eq-point')[${index}].getAttribute('aria-label')`,
+          )) !== from.value,
+        `Ovládací bod ${index + 1} nereaguje na tažení.`,
+      );
     }
     assert.equal(await evaluate('window.sineStarts'), 1);
     assert.equal(
