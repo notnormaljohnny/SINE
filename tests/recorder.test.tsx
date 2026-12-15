@@ -806,8 +806,8 @@ describe('modul nahrávání v DOM', () => {
     expect(tooltip.hidden).toBe(true);
   });
 
-  it('zobrazuje verzi 0.7.1 a přepíná přístupné záložky klávesnicí', async () => {
-    expect(container.textContent).toContain('Vývojová verze 0.7.1');
+  it('zobrazuje verzi 0.7.2 a přepíná přístupné záložky klávesnicí', async () => {
+    expect(container.textContent).toContain('Vývojová verze 0.7.2');
     const tabs = [
       ...container.querySelectorAll<HTMLButtonElement>('[role=tab]'),
     ];
@@ -1567,6 +1567,53 @@ describe('modul nahrávání v DOM', () => {
     expect(
       graph.querySelectorAll('.eq-point')[2].getAttribute('aria-label'),
     ).toContain('8 dB');
+    const midPoint = graph.querySelectorAll<HTMLButtonElement>('.eq-point')[1];
+    const midGain = graph.querySelector<HTMLInputElement>(
+      '[aria-label="Středy zesílení v dB"]',
+    )!;
+    async function enterMidGain(value: string) {
+      await act(async () => {
+        midGain.focus();
+        setValue.call(midGain, value);
+        midGain.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    const key = (name: string) =>
+      new KeyboardEvent('keydown', { key: name, bubbles: true });
+    expect(midGain.min).toBe('-48');
+    expect(midGain.max).toBe('12');
+    await enterMidGain('-47');
+    expect(bandGains[1].setTargetAtTime).toHaveBeenLastCalledWith(
+      -47,
+      0,
+      0.008,
+    );
+    await act(async () => {
+      midGain.blur();
+      midPoint.dispatchEvent(key('ArrowDown'));
+    });
+    expect(midGain.valueAsNumber).toBe(-48);
+    expect(midPoint.style.top).toBe('100%');
+    expect(bandGains[1].setTargetAtTime).toHaveBeenLastCalledWith(
+      -48,
+      0,
+      0.008,
+    );
+    await act(async () => midPoint.dispatchEvent(key('ArrowUp')));
+    await enterMidGain('-70');
+    expect(midGain.validity.rangeUnderflow).toBe(true);
+    expect(bandGains[1].setTargetAtTime).toHaveBeenLastCalledWith(
+      -47,
+      0,
+      0.008,
+    );
+    await act(async () => midGain.dispatchEvent(key('Enter')));
+    expect(midGain.valueAsNumber).toBe(-48);
+    expect(bandGains[1].setTargetAtTime).toHaveBeenLastCalledWith(
+      -48,
+      0,
+      0.008,
+    );
     expect(params[0].setTargetAtTime).toHaveBeenLastCalledWith(510, 0, 0.008);
     expect(select.selectedOptions[0].textContent).toBe('Vlastní');
     expect(graph.querySelector('[aria-label="Basy v Hz"]')).toHaveProperty(
@@ -1606,7 +1653,7 @@ describe('modul nahrávání v DOM', () => {
     expect(container.querySelector('.spectrum')).toBeNull();
   });
 
-  it('zachytí dotyk středu a po zrušení tažení další pohyb ignoruje', async () => {
+  it('přetáhne střed na −48 dB a po zrušení tažení další pohyb ignoruje', async () => {
     await click('Spustit nahrávání');
     await click('Zastavit nahrávání');
     const chart = container.querySelector('.spectrum')!;
@@ -1650,7 +1697,10 @@ describe('modul nahrávání v DOM', () => {
       '[aria-label="Středy zesílení v dB"]',
     )!;
     expect(gain.valueAsNumber).toBeGreaterThan(9);
-    await pointer('pointercancel', 280, 5);
+    await pointer('pointermove', 280, 130);
+    expect(gain.valueAsNumber).toBe(-48);
+    expect(point.style.top).toBe('100%');
+    await pointer('pointercancel', 280, 130);
     const value = point.getAttribute('aria-label');
     await pointer('pointermove', 0, 100);
     expect(point.getAttribute('aria-label')).toBe(value);

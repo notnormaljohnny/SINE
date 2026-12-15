@@ -1,11 +1,11 @@
 export const EQ_LIMIT = 12;
+export const EQ_MIN_DB = -48;
 export const EQ_FILTERS = [
   {
     type: 'lowshelf',
     name: 'Basy',
     min: 20,
     max: 12000,
-    minGain: -48,
     color: '#075a9c',
   },
   {
@@ -13,7 +13,6 @@ export const EQ_FILTERS = [
     name: 'Středy',
     min: 100,
     max: 8000,
-    minGain: -12,
     color: '#7043a8',
   },
   {
@@ -21,7 +20,6 @@ export const EQ_FILTERS = [
     name: 'Výšky',
     min: 100,
     max: 20000,
-    minGain: -48,
     color: '#176653',
   },
 ] as const;
@@ -64,11 +62,8 @@ export function bandLimits(band: Band, sampleRate: number) {
   return { min, max: Math.min(max, Math.floor(sampleRate * 0.499)) };
 }
 
-function eqGain(value: number, band: Band) {
-  return Math.max(
-    EQ_FILTERS[band].minGain,
-    Math.min(EQ_LIMIT, Math.round(value * 10) / 10),
-  );
+function eqGain(value: number) {
+  return Math.max(EQ_MIN_DB, Math.min(EQ_LIMIT, Math.round(value * 10) / 10));
 }
 
 export function setBand(
@@ -82,7 +77,7 @@ export function setBand(
   const bands: EqBands = [...settings.bands];
   bands[band] = { ...bands[band], ...patch };
   bands[band].hz = Math.max(min, Math.min(max, Math.round(bands[band].hz)));
-  bands[band].gain = eqGain(bands[band].gain, band);
+  bands[band].gain = eqGain(bands[band].gain);
   return { ...settings, bands };
 }
 

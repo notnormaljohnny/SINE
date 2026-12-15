@@ -405,6 +405,31 @@ try {
         `Ovládací bod ${index + 1} nereaguje na tažení.`,
       );
     }
+    // Isolate the peaking filter on the captured 440 Hz tone.
+    for (const index of [0, 2]) {
+      await evaluate(
+        `document.querySelectorAll('.eq-settings fieldset')[${index}].querySelector('input[type=checkbox]').click()`,
+      );
+    }
+    for (const [index, value] of [
+      [0, 440],
+      [1, -48],
+    ]) {
+      await evaluate(`(() => {
+        const input = document.querySelectorAll('.eq-settings fieldset')[1].querySelectorAll('input[type=number]')[${index}];
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${value}');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+    }
+    await waitFor(
+      () =>
+        evaluate(`(() => {
+        const [dry, wet] = window.sineReadings.slice(-2);
+        if (!dry || !wet || dry.rms < 0.5) return false;
+        return Math.abs(20 * Math.log10(wet.rms / dry.rms) + 48) < 1;
+      })()`),
+      'Středový filtr při 440 Hz nedosáhl skutečného útlumu −48 dB.',
+    );
     assert.equal(await evaluate('window.sineStarts'), 1);
     assert.equal(
       await evaluate(

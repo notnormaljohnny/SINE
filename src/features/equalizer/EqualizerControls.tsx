@@ -4,6 +4,7 @@ import {
   bandLimits,
   EQ_FILTERS,
   EQ_LIMIT,
+  EQ_MIN_DB,
   EQ_PRESETS,
   setBand,
   type Band,
@@ -13,7 +14,6 @@ import { frequencyAt, frequencyRatio } from '../analyzer/spectrumScale';
 
 export const EQ_TRACE = '#623b88';
 export const FILTERED_TRACE = '#a23526';
-const EQ_MIN_DB = -48;
 export const EQ_TICKS = [12, 0, -12, -24, -36, EQ_MIN_DB];
 
 export function gainRatio(db: number) {
@@ -265,7 +265,7 @@ export function EqualizerControls({
           <div className="eq-settings">
             {BANDS.map((band) => {
               const { min, max } = bandLimits(band, rate);
-              const { name, minGain } = EQ_FILTERS[band];
+              const { name } = EQ_FILTERS[band];
               if (max < min)
                 return <p key={band}>{name} je mimo rozsah záznamu.</p>;
               const { hz, on, gain } = settings.bands[band];
@@ -310,7 +310,7 @@ export function EqualizerControls({
                     Zesílení (dB){' '}
                     <NumberControl
                       name={`${name} zesílení v dB`}
-                      min={minGain}
+                      min={EQ_MIN_DB}
                       max={EQ_LIMIT}
                       step={0.1}
                       value={gain}

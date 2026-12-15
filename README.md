@@ -27,7 +27,7 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.7.1 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše deset sekund a ukládá se místně v prohlížeči.
+Verze 0.7.2 nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše deset sekund a ukládá se místně v prohlížeči.
 
 Při přehrávání záznamu sleduje spektrum aktuální úsek uloženého mono PCM. Používá až 4096 skutečných vzorků, Hannovo okno a logaritmickou osu od 20 Hz do 20 kHz nebo Nyquistovy frekvence. Osa amplitudy je v dBFS a časové vyhlazení ovlivňuje jen graf. Najetím nebo klepnutím na spektrum zjistíš hodnotu nejbližšího FFT binu. Kliknutím, přetažením nebo klávesnicí na časovém grafu posuneš přehrávací pozici. Při pauze lze pozici měnit bez spuštění zvuku. Krátký záznam má nižší skutečné frekvenční rozlišení i po doplnění nul pro FFT.
 
@@ -37,7 +37,7 @@ Rozhraní má tři záložky **Nahrávání a spektrum**, **Fourierův rozklad**
 
 Rozhraní má bílé pozadí, systémové ovládací prvky a jednoduché grafy. Funkční barvy rozlišují složky, spektra, výběr úseku a polohu kurzoru.
 
-**Grafický ekvalizér** je součástí spektra rekordéru. Všechny tři body nastavují frekvenci a zesílení. Basy (20–12 000 Hz) a výšky (100–20 000 Hz) používají policové filtry od −48 do +12 dB. Středy (100–8 000 Hz) používají špičkový filtr od −12 do +12 dB. Horní meze respektují vzorkovací frekvenci. Body lze táhnout nebo upravit klávesnicí a číselnými poli. Předvolby Pod vodou, Vysílačka a Telefon slouží jako výukové ilustrace. Na levé ose v dBFS lze zobrazit původní nebo upravené spektrum. Charakteristiku filtrů na pravé ose v dB lze skrýt samostatně. Při poslechu lze filtry měnit nebo vypnout bez změny pozice. Fourierův rozklad i úložiště dál používají původní PCM.
+**Grafický ekvalizér** je součástí spektra rekordéru. Všechny tři body nastavují frekvenci a zesílení. Basy (20–12 000 Hz) a výšky (100–20 000 Hz) používají policové filtry a středy (100–8 000 Hz) používají špičkový filtr. Rozsah všech tří pásem je −48 až +12 dB. Horní meze respektují vzorkovací frekvenci. Body lze táhnout nebo upravit klávesnicí a číselnými poli. Předvolby Pod vodou, Vysílačka a Telefon slouží jako výukové ilustrace. Na levé ose v dBFS lze zobrazit původní nebo upravené spektrum. Charakteristiku filtrů na pravé ose v dB lze skrýt samostatně. Při poslechu lze filtry měnit nebo vypnout bez změny pozice. Fourierův rozklad i úložiště dál používají původní PCM.
 
 SINE ukládá poslední mono nahrávku do IndexedDB pro tentýž prohlížeč a adresu aplikace. Nová nahrávka nahradí předchozí. **Smazat nahrávku** vyčistí paměť aplikace i její uloženou nahrávku. Soukromý režim, nastavení prohlížeče nebo vymazání jeho dat mohou ovlivnit dostupnost úložiště.
 
@@ -55,7 +55,7 @@ Příkazy pro sestavení na Macu s Node.js 24 a npm 11:
 | `npm run desktop:dev`    | Electron s lokálním Vite a odděleným vývojovým profilem   |
 | `npm run build`          | Produkční webové soubory v `dist/`                        |
 | `npm run desktop:build`  | `release/SINE-darwin-<arch>/SINE.app`                     |
-| `npm run desktop:dmg`    | Aplikace a obraz `release/SINE-0.7.1-macos-<arch>.dmg`    |
+| `npm run desktop:dmg`    | Aplikace a obraz `release/SINE-0.7.2-macos-<arch>.dmg`    |
 | `npm run desktop:verify` | Kontrola podpisu, údajů aplikace a licencí v balíku       |
 | `npm run desktop:smoke`  | Ověření zabalené aplikace bez sítě se syntetickým vstupem |
 

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  bandLimits,
   DEFAULT_EQ,
   EQ_PRESETS,
   eqCoefficients,
@@ -68,6 +69,44 @@ it.each([32000, 48000, 96000])(
   },
 );
 
+it.each([8000, 16000, 48000, 96000])(
+  'zachová stabilní špičkový filtr při −48 dB a vzorkovací frekvenci %d Hz',
+  (rate) => {
+    const { min, max } = bandLimits(1, rate);
+    const impulse = new Float32Array(rate / 4);
+    impulse[0] = 0.5;
+    const output = new Float32Array(impulse.length);
+    for (const hz of [min, 1000, max]) {
+      const settings = setBand(active, 1, { hz, gain: -48, on: true }, rate);
+      const coefficients = eqCoefficients(settings, rate);
+      expect(responseDb(coefficients, hz, rate)).toBeCloseTo(-48, 6);
+      expect(responseDb(coefficients, 0, rate)).toBeCloseTo(0, 6);
+      expect(responseDb(coefficients, rate / 2, rate)).toBeCloseTo(0, 6);
+      filterWindow(impulse, 0, output, settings, rate, impulse[0]);
+      expect(
+        output.every(
+          (value) => Number.isFinite(value) && Math.abs(value) <= 0.5,
+        ),
+      ).toBe(true);
+      // For a real monic quadratic these conditions put both poles
+      // strictly inside the unit circle, even just below Nyquist.
+      const [, , , a1, a2] = coefficients[1]!;
+      expect(Math.abs(a2)).toBeLessThan(1);
+      expect(1 + a1 + a2).toBeGreaterThan(0);
+      expect(1 - a1 + a2).toBeGreaterThan(0);
+      const tailPeak = (start: number) =>
+        output
+          .subarray(start, start + 128)
+          .reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+      expect(tailPeak(output.length - 128)).toBeLessThanOrEqual(
+        tailPeak(Math.floor(output.length / 2)),
+      );
+    }
+    const tuned = setBand(active, 1, { hz: 1000, gain: -48, on: true }, rate);
+    expect(measure(tuned, 1000, rate)).toBeCloseTo(-48, 1);
+  },
+);
+
 it('kombinuje účinky v dB a zachová původní vzorky při bypassu nebo při nulovém gainu', () => {
   const rate = 48000;
   const hz = 500;
@@ -102,7 +141,7 @@ it('omezuje krajní polohy a mapuje frekvenci a zesílení nezávisle', () => {
   settings = setBand(settings, 2, { hz: 1, gain: 50 }, rate);
   settings = setBand(settings, 1, { gain: -100 }, rate);
   expect(settings.bands.map(({ hz }) => hz)).toEqual([3992, 1400, 100]);
-  expect(settings.bands.map(({ gain }) => gain)).toEqual([-48, -12, 12]);
+  expect(settings.bands.map(({ gain }) => gain)).toEqual([-48, -48, 12]);
   expect(Number.isFinite(measure(settings, 1500, rate))).toBe(true);
   for (const hz of [20, 200, 2000, 20000])
     expect(frequencyAt(frequencyRatio(hz, 20000), 20000)).toBeCloseTo(hz);

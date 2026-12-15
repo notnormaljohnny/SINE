@@ -55,7 +55,7 @@ Electron main process vytvoří izolovaný a sandboxovaný renderer bez Node.js 
 
 Oprávnění je vyhrazeno hlavnímu rámci aplikace a mikrofonu. macOS používá žádost Electronu a český popis v Info.plist. AudioWorklet se načítá ze stejného originu jako renderer. Default session má trvalý profil a IndexedDB používá stabilní origin. Packager přenáší do macOS aplikace stávající webové licence a oficiální oznámení z distribučního archivu Electronu a Chromia.
 
-## Ekvalizér v 0.7.1
+## Ekvalizér v 0.7.2
 
 Přehrávač rekordéru vede původní buffer přes dolní policový filtr, špičkový filtr s Q = 1 a horní policový filtr. Obě police používají sklon S = 1. GainNode a automatizace AudioParam plynule přepínají aktivaci jednotlivých filtrů a celkový bypass. Přepnutí ani tažení nerestartuje zdroj. Posun přehrávání vytvoří nový zdroj a vynuluje historii filtrů. Při zesilování pásem odhaduje výstupní rezervu ze špičky původního PCM a součtu kladných nastavení aktivních filtrů. Měkký omezovač zachytí zbývající špičky. Zcela vypnutá filtrace vede původní signál přímo.
 
