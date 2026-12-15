@@ -40,7 +40,7 @@ export function createSpectrumAnalyzer(
 
   // Each call returns a view into the same reusable result. Only the selected
   // window is read, and a repeated window can reuse its previous transform.
-  function atFrame(centerFrame: number) {
+  function atFrame(centerFrame: number, refresh = false) {
     if (!Number.isFinite(centerFrame)) return null;
     const startFrame = Math.max(
       0,
@@ -49,7 +49,7 @@ export function createSpectrumAnalyzer(
         Math.floor(centerFrame - frameCount / 2),
       ),
     );
-    if (startFrame === result.startFrame) return result;
+    if (!refresh && startFrame === result.startFrame) return result;
     for (let frame = 0; frame < frameCount; frame++) {
       const sample = samples[startFrame + frame];
       if (!Number.isFinite(sample)) return null;

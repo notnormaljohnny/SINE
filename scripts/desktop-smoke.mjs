@@ -152,7 +152,7 @@ async function checkCharts(evaluate, panel, width) {
       evaluate(`(() => {
         const canvases = [...document.querySelectorAll('#${panel} canvas')];
         return canvases.length > 0 && canvases.every((canvas) =>
-          canvas.clientWidth > 0 && canvas.width === canvas.clientWidth);
+          canvas.clientWidth > 0 && Math.abs(canvas.width / devicePixelRatio - canvas.clientWidth) <= 1);
       })()`),
     `Grafy panelu ${panel} se nevešly do rozměrů okna.`,
   );
@@ -240,11 +240,11 @@ try {
         deviceScaleFactor: 1,
         mobile: false,
       });
-      for (const panel of ['recorder', 'fourier', 'synthesis', 'equalizer'])
+      for (const panel of ['recorder', 'fourier', 'synthesis'])
         await checkCharts(evaluate, panel, width);
     }
     await evaluate(`(() => {
-      const current = document.querySelector('#tab-equalizer');
+      const current = document.querySelector('#tab-synthesis');
       current.focus();
       current.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     })()`);
@@ -290,26 +290,126 @@ try {
     assert.equal(selection.outline, 'rgb(21, 86, 154)');
     assert.ok(selection.width >= 2);
     assert.notEqual(selection.position, from);
-    await evaluate("document.querySelector('#tab-equalizer').click()");
+    await evaluate("document.querySelector('#tab-recorder').click()");
     await evaluate(`(() => {
-      const preset = document.querySelector('#equalizer select');
+      const preset = document.querySelector('.spectrum select');
       preset.value = '2';
       preset.dispatchEvent(new Event('change', { bubbles: true }));
-      [...document.querySelectorAll('#equalizer button')]
-        .find((button) => button.textContent === 'Přehrát upravený zvuk').click();
+      window.sineStarts = 0;
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.sineStarts++;
+        return start.apply(this, args);
+      };
+      window.sineReadings = [];
+      const read = AnalyserNode.prototype.getFloatTimeDomainData;
+      AnalyserNode.prototype.getFloatTimeDomainData = function (samples) {
+        read.call(this, samples);
+        if (samples.length < 4096) return;
+        const peak = samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+        const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+        window.sineReadings.push({ peak, rms });
+        if (window.sineReadings.length > 4) window.sineReadings.shift();
+      };
     })()`);
-    assert.equal(
+    assert.deepEqual(
       await evaluate(
-        "document.querySelector('#equalizer button[aria-pressed=true]')?.textContent",
+        `Array.from(document.querySelectorAll('.spectrum fieldset input[type=number]'), (input) => input.valueAsNumber)`,
       ),
-      'Přehrát upravený zvuk',
+      [500, 1400, 4, 2500],
     );
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    for (const width of [320, 900]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await checkCharts(evaluate, 'recorder', width);
+      assert.match(
+        await evaluate("document.querySelector('.spectrum-units').textContent"),
+        /dBFS.*dB\)/,
+      );
+    }
+    await evaluate(
+      `[...document.querySelectorAll('#recorder button')].find((button) => button.textContent === 'Přehrát nahrávku').click()`,
+    );
+    await waitFor(
+      () =>
+        evaluate(`(() => {
+        const [dry, wet] = window.sineReadings.slice(-2);
+        return dry?.rms > 0.5 && wet?.rms > 0.01 && wet.rms < dry.rms * 0.8 && wet.peak <= 1;
+      })()`),
+      'Spektrum nezměřilo skutečný chráněný výstup filtru.',
+    );
+    for (const [index, dx, dy] of [
+      [0, 45, 0],
+      [1, 25, -18],
+      [2, -60, 0],
+    ]) {
+      const from = await evaluate(`(() => {
+        const point = document.querySelectorAll('.eq-point')[${index}];
+        point.scrollIntoView({ block: 'center' });
+        const rect = point.getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, value: point.getAttribute('aria-label') };
+      })()`);
+      await send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x: from.x,
+        y: from.y,
+        button: 'left',
+        buttons: 1,
+        clickCount: 1,
+      });
+      const x = from.x + dx;
+      const y = from.y + dy;
+      for (let step = 1; step <= 4; step++) {
+        await send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: from.x + (dx * step) / 4,
+          y: from.y + (dy * step) / 4,
+          button: 'none',
+          buttons: 1,
+        });
+        await delay(35);
+      }
+      await waitFor(
+        async () =>
+          (await evaluate(
+            `document.querySelectorAll('.eq-point')[${index}].getAttribute('aria-label')`,
+          )) !== from.value,
+        `Ovládací bod ${index + 1} nereaguje na tažení.`,
+      );
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x,
+        y,
+        button: 'left',
+        buttons: 0,
+        clickCount: 1,
+      });
+    }
+    assert.equal(await evaluate('window.sineStarts'), 1);
     assert.equal(
       await evaluate(
-        "document.querySelector('#equalizer button[aria-pressed=true]')",
+        "document.querySelector('.spectrum select').selectedOptions[0].textContent",
       ),
-      null,
+      'Vlastní',
+    );
+    await evaluate(
+      "document.querySelector('.spectrum .analysis-controls input').click()",
+    );
+    assert.equal(
+      await evaluate("document.querySelectorAll('.eq-point').length"),
+      0,
+    );
+    assert.equal(await evaluate('window.sineStarts'), 1);
+    await evaluate("document.querySelector('#tab-fourier').click()");
+    assert.match(
+      await evaluate(
+        "document.querySelector('#recorder [role=status]').textContent",
+      ),
+      /pozastavené/,
     );
     await send('Emulation.clearDeviceMetricsOverride');
     await send('Page.reload');

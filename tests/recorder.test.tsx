@@ -4,11 +4,6 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { equalize, recordingSpectrum } from '../src/dsp/equalizer';
-import {
-  frequencyRatio,
-  spectrumY,
-} from '../src/features/analyzer/spectrumScale';
 import { microphonePcm, monoPcm, type PcmSignal } from '../src/dsp/pcm';
 
 class Track extends EventTarget {
@@ -827,9 +822,8 @@ describe('modul nahrávání v DOM', () => {
       'false',
       'true',
       'false',
-      'false',
     ]);
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1, -1]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
     expect(container.querySelector('#fourier')?.hasAttribute('hidden')).toBe(
       false,
     );
@@ -838,10 +832,9 @@ describe('modul nahrávání v DOM', () => {
         new KeyboardEvent('keydown', { key: 'End', bubbles: true }),
       );
     });
-    expect(document.activeElement).toBe(tabs[3]);
-    expect(container.querySelector('#equalizer')?.textContent).toContain(
-      'Nejprve nahrajte zvuk',
-    );
+    expect(document.activeElement).toBe(tabs[2]);
+    expect(container.querySelector('#equalizer')).toBeNull();
+    await click('Fourierův rozklad');
     await click('Přejít na nahrávání');
     expect(document.activeElement).toBe(tabs[0]);
   });
@@ -1469,92 +1462,174 @@ describe('modul nahrávání v DOM', () => {
     expect(container.querySelector('#spectrum-title')).toBeNull();
   });
 
-  it('porovnává přesně přehrávaná PCM, mění předvolby a uvolní přehrávání', async () => {
-    const rate = 32000;
-    const buffer = audioBuffer(8192, rate);
-    const signal = Float32Array.from(
-      { length: 8192 },
-      (_, frame) => 0.2 * Math.cos((2 * Math.PI * 1000 * frame) / rate),
+  it('upravuje ekvalizér za běhu v jediném spektru bez restartu přehrávání', async () => {
+    const param = () => ({
+      value: 0,
+      cancelScheduledValues: vi.fn(),
+      cancelAndHoldAtTime: vi.fn(),
+      setValueAtTime: vi.fn(),
+      setTargetAtTime: vi.fn(),
+    });
+    const disconnectGraph = vi.fn();
+    const graphNode = () => ({ connect: vi.fn(), disconnect: disconnectGraph });
+    const params = Array.from({ length: 3 }, param);
+    const gains: ReturnType<typeof param>[] = [];
+    let band = 0;
+    vi.stubGlobal(
+      'AudioContext',
+      class extends Context {
+        sampleRate?: number;
+        constructor(options?: AudioContextOptions) {
+          super();
+          this.sampleRate = options?.sampleRate;
+        }
+        createAnalyser() {
+          return { ...analyser, ...graphNode() };
+        }
+        createBiquadFilter() {
+          return {
+            ...graphNode(),
+            frequency: params[band++],
+            gain: param(),
+            Q: param(),
+          };
+        }
+        createGain() {
+          const gain = param();
+          gains.push(gain);
+          return { ...graphNode(), gain };
+        }
+        createWaveShaper() {
+          return graphNode();
+        }
+      },
     );
-    for (let channel = 0; channel < 2; channel++)
-      buffer.getChannelData(channel).set(signal);
-    decode.mockResolvedValueOnce(buffer);
     await click('Spustit nahrávání');
     await click('Zastavit nahrávání');
-    await click('Ekvalizér');
-    const panel = container.querySelector('#equalizer')!;
-    const preset = panel.querySelector('select')!;
-    const bands = [...panel.querySelectorAll('input')];
-    const gainValues = () => bands.map((band) => band.valueAsNumber);
-    async function choose(value: number) {
+    const before = stored?.channels[0].slice();
+    const graph = container.querySelector('.spectrum')!;
+    const select = graph.querySelector('select')!;
+    async function choose(index: number) {
       await act(async () => {
-        preset.value = String(value);
-        preset.dispatchEvent(new Event('change', { bubbles: true }));
+        select.value = String(index);
+        select.dispatchEvent(new Event('change', { bubbles: true }));
       });
     }
-    expect(gainValues()).toEqual([0, 0, 0]);
     await choose(1);
-    expect(gainValues()).toEqual([3, -3, -12]);
-    await choose(3);
-    expect(gainValues()).toEqual([-10, 4, -12]);
+    expect(graph.querySelectorAll('canvas')).toHaveLength(1);
+    expect(graph.textContent).toContain('Spektrum (dBFS)');
+    expect(graph.textContent).toContain('Účinek EQ (dB)');
+    expect(
+      graph.querySelector('[aria-label="Ořez výšek v Hz"]'),
+    ).toHaveProperty('value', '800');
     await choose(2);
-    expect(gainValues()).toEqual([-12, 8, -10]);
-
-    const contextsClosed = close.mock.calls.length;
-    await click('Přehrát původní zvuk');
-    const played = () =>
-      (node as typeof node & { buffer: AudioBuffer }).buffer.getChannelData(0);
-    expect(played()).toEqual(signal);
-    await click('Přehrát upravený zvuk');
-    expect(node.stop).toHaveBeenCalledOnce();
-    expect(node.disconnect).toHaveBeenCalledOnce();
-    expect(close).toHaveBeenCalledTimes(contextsClosed + 1);
-    const expected = equalize(stored!, [-12, 8, -10]).pcm;
-    expect(played()).toEqual(expected.channels[0]);
-    expect(stored?.channels[0]).toEqual(signal);
-    expect(storage.save).toHaveBeenCalledOnce();
-
-    const chart = panel.querySelector('canvas')!;
-    Object.defineProperties(chart, {
-      clientWidth: { value: 320 },
-      clientHeight: { value: 120 },
-    });
-    drawing.lineTo.mockClear();
-    resizeCallbacks.get(chart)!();
-    const spectrum = recordingSpectrum(monoPcm(played(), rate))!;
-    const bin = 128; // Exactly 1000 Hz at 32 kHz.
-    const x = 320 * frequencyRatio(1000, 16000);
-    const y = spectrumY(spectrum.amplitudes[bin], 120);
-    const points = drawing.lineTo.mock.calls.filter(([at]) => at === x);
-    expect(points.at(-1)?.[1]).toBeCloseTo(y);
-    expect(points.at(-2)?.[1]).not.toBeCloseTo(y);
-
-    const setValue = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
+    expect(
+      [...graph.querySelectorAll('.eq-point')].map((point) =>
+        point.getAttribute('aria-pressed'),
+      ),
+    ).toEqual(['true', 'true', 'true']);
+    expect(graph.querySelector('[aria-label="Ořez basů v Hz"]')).toHaveProperty(
       'value',
-    )!.set!;
-    await act(async () => {
-      setValue.call(bands[0], '-11');
-      bands[0].dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    expect(preset.selectedOptions[0].textContent).toBe('Vlastní');
-    expect(bands[0].getAttribute('aria-valuetext')).toBe('-11 dB');
-    expect(node.stop).toHaveBeenCalledTimes(2);
-    await click('Přehrát upravený zvuk');
-    await click('Nahrávání a spektrum');
-    expect(node.stop).toHaveBeenCalledTimes(3);
-    await click('Ekvalizér');
-    expect(gainValues()).toEqual([-11, 8, -10]);
-    await click('Vrátit výchozí nastavení');
-    expect(gainValues()).toEqual([0, 0, 0]);
-    await click('Přehrát upravený zvuk');
-    await click('Zastavit porovnání');
-    expect(node.disconnect).toHaveBeenCalledTimes(4);
-    await click('Nahrávání a spektrum');
+      '500',
+    );
+    await click('Přehrát nahrávku');
+
+    const point = graph.querySelector<HTMLButtonElement>('.eq-point')!;
+    await act(async () =>
+      point.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      ),
+    );
+    expect(params[0].setTargetAtTime).toHaveBeenLastCalledWith(510, 0, 0.008);
+    expect(select.selectedOptions[0].textContent).toBe('Vlastní');
+    expect(graph.querySelector('[aria-label="Ořez basů v Hz"]')).toHaveProperty(
+      'value',
+      '510',
+    );
+
+    await act(async () =>
+      graph
+        .querySelector<HTMLInputElement>('.analysis-controls input')
+        ?.click(),
+    );
+    expect(gains[0].setTargetAtTime).toHaveBeenLastCalledWith(1, 0, 0.008);
+    expect(graph.querySelectorAll('.eq-point')).toHaveLength(0);
+    expect(node.start).toHaveBeenCalledOnce();
+    expect(node.stop).not.toHaveBeenCalled();
+    await act(async () =>
+      graph
+        .querySelector<HTMLInputElement>('.analysis-controls input')
+        ?.click(),
+    );
+    expect(graph.querySelector('[aria-label="Ořez basů v Hz"]')).toHaveProperty(
+      'value',
+      '510',
+    );
+    await click('Obnovit původní zvuk');
+    expect(select.selectedOptions[0].textContent).toBe('Původní zvuk');
+    expect(node.start).toHaveBeenCalledOnce();
+    const closed = close.mock.calls.length;
+    expect(stored?.channels[0]).toEqual(before);
+    expect(storage.save).toHaveBeenCalledOnce();
+    const disconnected = disconnectGraph.mock.calls.length;
     await click('Smazat nahrávku');
-    await click('Ekvalizér');
-    expect(panel.querySelector('canvas')).toBeNull();
-    expect(panel.textContent).toContain('Nejprve nahrajte zvuk');
+    expect(node.stop).toHaveBeenCalledOnce();
+    expect(disconnectGraph).toHaveBeenCalledTimes(disconnected + 18);
+    expect(close).toHaveBeenCalledTimes(closed + 1);
+    expect(container.querySelector('.spectrum')).toBeNull();
+  });
+
+  it('zachytí dotyk středu a po zrušení tažení další pohyb ignoruje', async () => {
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const chart = container.querySelector('.spectrum')!;
+    await act(async () =>
+      chart
+        .querySelector<HTMLInputElement>('.analysis-controls input')
+        ?.click(),
+    );
+    const point = chart.querySelectorAll<HTMLButtonElement>('.eq-point')[1];
+    const parent = point.parentElement!;
+    vi.spyOn(parent, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 100,
+    } as DOMRect);
+    const capture = vi.fn();
+    point.setPointerCapture = capture;
+    async function pointer(type: string, x: number, y: number) {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        clientX: x,
+        clientY: y,
+      });
+      Object.defineProperties(event, {
+        pointerId: { value: 17 },
+        isPrimary: { value: true },
+        pointerType: { value: 'touch' },
+      });
+      await act(async () => point.dispatchEvent(event));
+    }
+    await pointer('pointerdown', 235, 33);
+    expect(capture).toHaveBeenCalledWith(17);
+    await pointer('pointermove', 280, 5);
+    expect(point.getAttribute('aria-pressed')).toBe('true');
+    const frequency = chart.querySelector<HTMLInputElement>(
+      '[aria-label="Středy v Hz"]',
+    )!;
+    expect(frequency.valueAsNumber).toBeGreaterThan(1000);
+    const gain = chart.querySelector<HTMLInputElement>(
+      '[aria-label="Zesílení středů v dB"]',
+    )!;
+    expect(gain.valueAsNumber).toBeGreaterThan(9);
+    await pointer('pointercancel', 280, 5);
+    const value = point.getAttribute('aria-label');
+    await pointer('pointermove', 0, 100);
+    expect(point.getAttribute('aria-label')).toBe(value);
+    expect(
+      chart.querySelector('.spectrum-tooltip')?.hasAttribute('hidden'),
+    ).toBe(true);
   });
 
   it('ignoruje pozdní načtení po nahrání a smazání', async () => {

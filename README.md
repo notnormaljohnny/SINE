@@ -33,11 +33,11 @@ Při přehrávání záznamu sleduje spektrum aktuální úsek uloženého mono 
 
 Ve **Fourierově rozkladu nahrávky** zvol 10, 50 nebo 100 ms. Kliknutím do časového grafu, přetažením obdélníku nebo šipkami na zaměřeném obdélníku vyber úsek. Rozklad analyzuje přímo jeho vzorky. Složky lze překrýt nebo zobrazit v samostatných řádcích. Zaškrtávátka určují, které složky se sečtou. U grafů můžeš přehrát nebo opakovat původní úsek i součet. Součet používá vybrané FFT koeficienty po Hannově oknování, takže může znít tišeji nebo mít jinou barvu než originál. Obě ukázky mají stejné nastavení hlasitosti.
 
-Rozhraní má čtyři záložky **Nahrávání a spektrum**, **Fourierův rozklad**, **Skládání vln** a **Ekvalizér**. Záznam sdílejí záložky Nahrávání a spektrum, Fourierův rozklad a Ekvalizér. Ve třetí nastavíš frekvenci, amplitudu a fázi jedné až pěti sinusoid, zobrazíš jejich vlny a přehraješ součet. Přepnutí záložky zastaví zvuk a ponechá nastavení.
+Rozhraní má tři záložky **Nahrávání a spektrum**, **Fourierův rozklad** a **Skládání vln**. První dvě sdílejí původní nahrávku. Ve třetí nastavíš frekvenci, amplitudu a fázi jedné až pěti sinusoid, zobrazíš jejich vlny a přehraješ součet. Přepnutí záložky zastaví zvuk a ponechá nastavení.
 
 Rozhraní má bílé pozadí, systémové ovládací prvky a jednoduché grafy. Funkční barvy rozlišují složky, spektra, výběr úseku a polohu kurzoru.
 
-V **Ekvalizéru** lze nastavit basy u 250 Hz, středy okolo 1 kHz a výšky u 3 kHz v rozsahu ±12 dB. Předvolby Pod vodou, Vysílačka a Telefon ilustrují typické rozdíly v barvě zvuku. Původní i upravený zvuk lze poslouchat samostatně a porovnat jejich spektra na společné ose. Upravený graf se počítá přímo z PCM připraveného k poslechu, včetně případného společného zeslabení proti přebuzení. Úpravy se do uložené nahrávky nezapisují.
+**Grafický ekvalizér** je součástí spektra rekordéru. Krajní body určují mezní frekvence ořezu basů a výšek. Prostřední bod nastavuje frekvenci a zesílení středů v rozsahu ±12 dB. Body lze táhnout nebo upravit klávesnicí a číselnými poli. Předvolby Pod vodou, Vysílačka a Telefon slouží jako výukové ilustrace. Na levé ose v dBFS porovnáš původní a upravené spektrum, na pravé ose v dB uvidíš účinek filtrů. Při poslechu lze filtry měnit nebo vypnout bez změny pozice. Fourierův rozklad i úložiště dál používají původní PCM.
 
 SINE ukládá poslední mono nahrávku do IndexedDB pro tentýž prohlížeč a adresu aplikace. Nová nahrávka nahradí předchozí. **Smazat nahrávku** vyčistí paměť aplikace i její uloženou nahrávku. Soukromý režim, nastavení prohlížeče nebo vymazání jeho dat mohou ovlivnit dostupnost úložiště.
 
@@ -78,7 +78,7 @@ Nahrávka je v IndexedDB profilu SINE na originu `app://sine`. Profil vývojové
 
 ### Ruční ověření ekvalizéru
 
-Při ručním ověření ekvalizéru nahraj větu s výraznými sykavkami a krátkým hlubokým zvukem. Střídej původní a upravený poslech, vyzkoušej předvolby i šipky na posuvnících. Sleduj úbytek výšek v předvolbě Pod vodou. Přepnutí záložky má zastavit poslech a po návratu zachovat hodnoty. V úzkém okně zkontroluj popisky a levou hranu spektra. Kurzor má na hraně uvádět přibližně 20 Hz spolu s nejbližším viditelným FFT binem.
+Nahraj větu s výraznými sykavkami a krátkým hlubokým zvukem. Zapni ekvalizér ve spektru rekordéru, vyzkoušej předvolby a spusť přehrávání. Táhni všemi třemi body a přepni ekvalizér do původního poslechu. Zvuk má pokračovat ze stejné pozice. Ověř šipky na zaměřeném bodu, číselná pole a vypínání jednotlivých filtrů. V úzkém okně zkontroluj obě osy a sondu u levé hrany. Kurzor má na hraně uvádět přibližně 20 Hz spolu s nejbližším viditelným FFT binem.
 
 ### Regresní kontrola na macOS
 

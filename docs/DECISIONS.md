@@ -36,5 +36,5 @@
 ## SINE-007
 
 1. **Deset sekund mono PCM.** Limitu dosáhne AudioWorklet počtem nasbíraných vzorků. MediaRecorder se zastaví časovačem a dekódované PCM se omezí podle skutečné vzorkovací frekvence. Schéma IndexedDB zůstává kompatibilní se staršími nahrávkami.
-2. **Jedna výpočetní cesta pro ekvalizér.** Lokální biquady filtrují kopii uloženého zvuku. Výstupní PCM včetně případného společného zeslabení slouží k poslechu i srovnání spekter. Předvolby nastavují jen tři pásma. Vypočtenou kopii aplikace neukládá.
+2. **Grafický ekvalizér v rekordéru.** Jeden přehrávací řetězec s aktualizovatelnými biquady umožňuje měnit EQ bez restartu zvuku. Živé spektrum se měří před filtry a za ochranou hlasitosti. V klidu se filtruje jen vybraný výřez. Upravené vzorky aplikace neukládá.
 3. **Vykreslení od 20 Hz.** Hranice datové oblasti je 20 Hz. Křivka začíná interpolací mezi sousedními biny a sonda nadále ukazuje data vybraného FFT binu.

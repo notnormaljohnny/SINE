@@ -57,9 +57,9 @@ Oprávnění je vyhrazeno hlavnímu rámci aplikace a mikrofonu. macOS použív�
 
 ## Ekvalizér v 0.7.0
 
-Tři kaskádované biquady podle [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/) zpracují kopii mono PCM v původní vzorkovací frekvenci. Dolní a horní police používají mezní frekvence 250 Hz a 3 kHz se sklonem S = 1. Středový filtr má vrchol při 1 kHz a Q = 0,7. Pásmo na Nyquistově frekvenci nebo výše se vynechá.
+Přehrávač rekordéru vede původní buffer přes horní propust, špičkový filtr a dolní propust. Propusti jsou druhého řádu s Butterworthovým průběhem, špičkový filtr používá Q = 1. GainNode a automatizace AudioParam plynule přepínají aktivaci jednotlivých filtrů a celkový bypass. Přepnutí ani tažení nerestartuje zdroj. Posun přehrávání vytvoří nový zdroj a vynuluje historii filtrů. Při zesílení středů má upravený výstup odpovídající rezervu hlasitosti a měkkou ochranu špiček. Zcela vypnutá filtrace vede původní signál přímo.
 
-Pokud výstupní špička přesáhne plný rozsah, celá kopie se zeslabí jedním koeficientem na špičku 0,98. Tentýž buffer používá sdílený přehrávač i porovnání spekter. Porovnání vezme RMS amplitud každého FFT binu z Hannových oken až po 4096 vzorcích rovnoměrně rozmístěných napříč nahrávkou. Logaritmický graf používá společnou osu dBFS. Na levém okraji při 20 Hz vykreslí interpolaci mezi dvěma sousedními body FFT. Sonda v grafu rekordéru dál uvádí skutečný viditelný bin.
+V živém režimu dva AnalyserNode poskytují časová okna před filtry a na konečném výstupu pro stejnou Hannovu FFT. Okna končí u posledního dostupného audio bloku. Při zastavení se pro statický náhled zpracuje pouze vybrané okno s nanejvýš 150 ms vzorků na ustálení filtrů. Kód statického filtru a teoretické charakteristiky používá [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/). Charakteristika v dB vychází z přenosů aktivních filtrů před ochranou hlasitosti. Naměřená spektra používají samostatnou stupnici dBFS. V grafu se 20 Hz shoduje s levou hranou a hodnota křivky na okraji vzniká interpolací. Sonda stále uvádí skutečný FFT bin.
 
 Limit nahrávky se zvýšil na deset sekund. IndexedDB dál používá stejnou položku se vzorky a vzorkovací frekvencí. Stávající kratší nahrávky nepotřebují migraci.
 

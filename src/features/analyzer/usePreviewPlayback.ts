@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { playPcm, type PlaybackSession } from '../../audio/playback';
 import type { PcmSignal } from '../../dsp/pcm';
 
-export type PreviewKind =
-  'original' | 'sum' | 'synthesis' | 'eq-original' | 'eq-filtered';
+export type PreviewKind = 'original' | 'sum' | 'synthesis';
 
 export function usePreviewPlayback() {
   const operation = useRef<{

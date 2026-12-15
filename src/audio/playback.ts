@@ -1,3 +1,8 @@
+import type { EqSettings } from '../dsp/equalizer';
+import {
+  createPlaybackEqualizer,
+  type EqualizerTaps,
+} from './playbackEqualizer';
 import type { PcmSignal } from '../dsp/pcm';
 
 export type PlaybackPosition = () => number | null;
@@ -5,6 +10,8 @@ export interface PlaybackSession {
   position: PlaybackPosition;
   seek: (seconds: number) => void;
   setLoop: (enabled: boolean) => void;
+  setEqualizer?: (settings: EqSettings) => void;
+  taps?: EqualizerTaps;
 }
 
 export async function playPcm(
@@ -13,9 +20,15 @@ export async function playPcm(
   initialOffset: () => number,
   onStart: (session: PlaybackSession) => void,
   preview?: { loop: boolean; gain: number },
+  readEqualizer?: () => EqSettings,
 ) {
   signal.throwIfAborted();
-  const context = new AudioContext();
+  // Use the source rate for both measured FFTs and the plotted filter response.
+  const context =
+    readEqualizer && pcm.sampleRate >= 8000 && pcm.sampleRate <= 96000
+      ? new AudioContext({ sampleRate: pcm.sampleRate })
+      : new AudioContext();
+  let equalizer: ReturnType<typeof createPlaybackEqualizer> | undefined;
   let source: AudioBufferSourceNode | undefined;
   let finish: (() => void) | undefined;
   let closed = false;
@@ -32,6 +45,7 @@ export async function playPcm(
   function close() {
     if (closed) return;
     closed = true;
+    equalizer?.close();
     if (context.state !== 'closed') void context.close().catch(() => undefined);
   }
 
@@ -72,6 +86,8 @@ export async function playPcm(
 
     await new Promise<void>((resolve, reject) => {
       let started = 0;
+      let settings = readEqualizer?.();
+      const supportedRate = context.sampleRate === pcm.sampleRate;
       let offset = 0;
       finish = resolve;
       let loop = preview?.loop ?? false;
@@ -94,7 +110,12 @@ export async function playPcm(
           source = node;
           node.buffer = buffer;
           if (preview || loop) node.loop = loop;
-          node.connect(context.destination);
+          equalizer?.close();
+          equalizer =
+            settings && supportedRate
+              ? createPlaybackEqualizer(context, settings)
+              : undefined;
+          node.connect(equalizer?.input ?? context.destination);
           node.onended = () => {
             if (source !== node) return;
             disconnect(false);
@@ -131,7 +152,21 @@ export async function playPcm(
       }
 
       seek(initialOffset());
-      if (source) onStart({ position, seek, setLoop });
+      if (source)
+        onStart({
+          position,
+          seek,
+          setLoop,
+          setEqualizer(next) {
+            settings = next;
+            equalizer?.update(next);
+          },
+          taps: equalizer && {
+            sampleRate: context.sampleRate,
+            read: (original, filtered) =>
+              equalizer?.taps.read(original, filtered),
+          },
+        });
     });
   } finally {
     signal.removeEventListener('abort', onAbort);

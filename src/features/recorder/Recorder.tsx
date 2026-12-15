@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { DEFAULT_EQ } from '../../dsp/equalizer';
 import { MAX_RECORDING_SECONDS } from '../../dsp/pcm';
 import Spectrum from '../analyzer/Spectrum';
 import Waveform from './Waveform';
@@ -33,11 +34,14 @@ export default function Recorder({
     seek,
     offset,
     position,
+    setEqualizer,
+    taps,
     reset,
     storageState,
     removeRecording,
     retryStorage,
   } = recorder;
+  const [equalizer, setEqState] = useState(DEFAULT_EQ);
   const section = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -184,7 +188,17 @@ export default function Recorder({
             position={position}
             onSeek={seek}
           />
-          <Spectrum pcm={pcm} offset={offset} position={position} />
+          <Spectrum
+            pcm={pcm}
+            offset={offset}
+            position={position}
+            equalizer={equalizer}
+            onEqualizer={(settings) => {
+              setEqualizer(settings);
+              setEqState(settings);
+            }}
+            taps={taps}
+          />
         </>
       )}
       {pcm && (

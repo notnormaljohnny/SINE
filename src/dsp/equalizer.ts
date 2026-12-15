@@ -1,120 +1,187 @@
-import { monoPcm, type PcmSignal } from './pcm';
-import { createSpectrumAnalyzer, FFT_SIZE } from './spectrum';
-
 export const EQ_LIMIT = 12;
-export const EQ_BANDS = [
-  { name: 'Basy', hz: 250, description: 'Dunění a hloubka hlasu.' },
+export const EQ_MIN_DB = -24;
+export const EQ_FILTERS = [
+  { type: 'highpass', name: 'Ořez basů', min: 20, max: 2000, color: '#075a9c' },
+  { type: 'peaking', name: 'Středy', min: 100, max: 8000, color: '#7043a8' },
   {
-    name: 'Středy',
-    hz: 1000,
-    description: 'Srozumitelnost řeči a tóny nástrojů.',
+    type: 'lowpass',
+    name: 'Ořez výšek',
+    min: 500,
+    max: 20000,
+    color: '#176653',
   },
-  { name: 'Výšky', hz: 3000, description: 'Sykavky a jemné detaily zvuku.' },
 ] as const;
+export type Band = 0 | 1 | 2;
+export const BANDS = [0, 1, 2] as const;
+export type EqBand = { hz: number; on: boolean };
+export type EqBands = [EqBand, EqBand, EqBand];
+export type EqSettings = { enabled: boolean; bands: EqBands; gain: number };
 
-export type EqGains = [number, number, number];
+function preset(
+  name: string,
+  hz: [number, number, number],
+  active: boolean[],
+  gain = 0,
+) {
+  return {
+    name,
+    settings: {
+      enabled: active.some(Boolean),
+      bands: [
+        { hz: hz[0], on: active[0] },
+        { hz: hz[1], on: active[1] },
+        { hz: hz[2], on: active[2] },
+      ] as EqBands,
+      gain,
+    },
+  };
+}
 
-export const EQ_PRESETS: ReadonlyArray<{
-  name: string;
-  gains: EqGains;
-}> = [
-  { name: 'Původní zvuk', gains: [0, 0, 0] },
-  { name: 'Pod vodou', gains: [3, -3, -12] },
-  { name: 'Vysílačka', gains: [-12, 8, -10] },
-  { name: 'Telefon', gains: [-10, 4, -12] },
+export const EQ_PRESETS = [
+  preset('Původní zvuk', [80, 1000, 16000], [false, false, false]),
+  preset('Pod vodou', [80, 1000, 800], [false, false, true]),
+  preset('Vysílačka', [500, 1400, 2500], [true, true, true], 4),
+  preset('Telefon', [300, 1000, 3400], [true, false, true]),
 ];
+export const DEFAULT_EQ = EQ_PRESETS[0].settings;
 
-function coefficients(band: number, omega: number, gain: number) {
-  // Audio EQ Cookbook: peaking EQ with Q = 0.7, shelves with slope S = 1.
-  const a = 10 ** (gain / 40);
-  const c = Math.cos(omega);
-  if (band === 1) {
-    const alpha = Math.sin(omega) / (2 * 0.7);
-    return [
-      1 + alpha * a,
-      -2 * c,
-      1 - alpha * a,
-      1 + alpha / a,
-      -2 * c,
-      1 - alpha / a,
-    ];
-  }
-  const edge = (a + 1) * c;
-  const tilt = (a - 1) * c;
-  const beta = Math.sqrt(2 * a) * Math.sin(omega);
-  if (band === 0)
-    return [
-      a * (a + 1 - tilt + beta),
-      2 * a * (a - 1 - edge),
-      a * (a + 1 - tilt - beta),
-      a + 1 + tilt + beta,
-      -2 * (a - 1 + edge),
-      a + 1 + tilt - beta,
-    ];
-  return [
-    a * (a + 1 + tilt + beta),
-    -2 * a * (a - 1 + edge),
-    a * (a + 1 + tilt - beta),
-    a + 1 - tilt + beta,
-    2 * (a - 1 - edge),
-    a + 1 - tilt - beta,
-  ];
+export function bandLimits(band: Band, sampleRate: number) {
+  const { min, max } = EQ_FILTERS[band];
+  return { min, max: Math.min(max, Math.floor(sampleRate * 0.499)) };
 }
 
-export function equalize(pcm: PcmSignal, gains: EqGains) {
-  if (gains.every((gain) => gain === 0)) return { pcm, outputGain: 1 };
+export function eqGain(value: number) {
+  return Math.max(-EQ_LIMIT, Math.min(EQ_LIMIT, Math.round(value * 10) / 10));
+}
 
-  const samples = pcm.channels[0].slice();
-  EQ_BANDS.forEach(({ hz }, band) => {
-    const gain = gains[band];
-    // Skip bands above Nyquist instead of moving their advertised frequency.
-    if (!gain || hz >= pcm.sampleRate / 2) return;
-    const omega = (2 * Math.PI * hz) / pcm.sampleRate;
-    const [b0, b1, b2, a0, a1, a2] = coefficients(band, omega, gain);
-    const feed0 = b0 / a0;
-    const feed1 = b1 / a0;
-    const feed2 = b2 / a0;
-    const feedback1 = a1 / a0;
-    const feedback2 = a2 / a0;
-    let delay1 = 0;
-    let delay2 = 0;
-    for (let frame = 0; frame < samples.length; frame++) {
-      const input = samples[frame];
-      const output = feed0 * input + delay1;
-      delay1 = feed1 * input - feedback1 * output + delay2;
-      delay2 = feed2 * input - feedback2 * output;
-      samples[frame] = output;
+export function setBand(
+  settings: EqSettings,
+  band: Band,
+  patch: Partial<EqBand>,
+  sampleRate: number,
+): EqSettings {
+  const { min, max } = bandLimits(band, sampleRate);
+  if (max < min) return settings;
+  const bands: EqBands = [...settings.bands];
+  bands[band] = { ...bands[band], ...patch };
+  bands[band].hz = Math.max(min, Math.min(max, Math.round(bands[band].hz)));
+  return { ...settings, bands };
+}
+
+export function availableBands(settings: EqSettings, sampleRate: number) {
+  return BANDS.map((band) => {
+    const { min, max } = bandLimits(band, sampleRate);
+    return {
+      hz: Math.max(min, Math.min(max, settings.bands[band].hz)),
+      on:
+        settings.enabled &&
+        settings.bands[band].on &&
+        max >= min &&
+        (band !== 1 || settings.gain !== 0),
+    };
+  });
+}
+
+// Web Audio uses dB of resonance for the pass filters and linear Q for peaking.
+export const PASS_Q_DB = 20 * Math.log10(Math.SQRT1_2);
+type Biquad = readonly [number, number, number, number, number];
+
+export function eqCoefficients(settings: EqSettings, sampleRate: number) {
+  const bands = availableBands(settings, sampleRate);
+  return BANDS.map((band): Biquad | null => {
+    if (!bands[band].on) return null;
+    const omega = (2 * Math.PI * bands[band].hz) / sampleRate;
+    const c = Math.cos(omega);
+    if (band === 1) {
+      const alpha = Math.sin(omega) / 2;
+      const a = 10 ** (settings.gain / 40);
+      const a0 = 1 + alpha / a;
+      return [
+        (1 + alpha * a) / a0,
+        (-2 * c) / a0,
+        (1 - alpha * a) / a0,
+        (-2 * c) / a0,
+        (1 - alpha / a) / a0,
+      ];
     }
+    const alpha = Math.sin(omega) * Math.SQRT1_2;
+    const a0 = 1 + alpha;
+    const edge =
+      band === 0 ? Math.cos(omega / 2) ** 2 : Math.sin(omega / 2) ** 2;
+    return [
+      edge / a0,
+      ((band === 0 ? -2 : 2) * edge) / a0,
+      edge / a0,
+      (-2 * c) / a0,
+      (1 - alpha) / a0,
+    ];
   });
-
-  let peak = 0;
-  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-  const outputGain = peak > 1 ? 0.98 / peak : 1;
-  if (outputGain < 1) {
-    for (let frame = 0; frame < samples.length; frame++)
-      samples[frame] *= outputGain;
-  }
-  return { pcm: monoPcm(samples, pcm.sampleRate, pcm.source), outputGain };
 }
 
-export function recordingSpectrum(pcm: PcmSignal) {
-  const analyzer = createSpectrumAnalyzer(pcm.channels[0], pcm.sampleRate);
-  if (!analyzer) return null;
-  const { frameCount, binWidth } = analyzer;
-  // Evenly place complete windows across the recording, including the tail.
-  const lastStart = pcm.frameCount - frameCount;
-  const windows = 1 + Math.ceil(lastStart / frameCount);
-  const amplitudes = new Float64Array(FFT_SIZE / 2 + 1);
-  for (let index = 0; index < windows; index++) {
-    const start = windows === 1 ? 0 : (index * lastStart) / (windows - 1);
-    const result = analyzer.atFrame(start + frameCount / 2);
-    if (!result) return null;
-    result.amplitudes.forEach((value, bin) => {
-      amplitudes[bin] += value * value;
-    });
+export function responseDb(
+  filters: readonly (Biquad | null)[],
+  hz: number,
+  sampleRate: number,
+) {
+  const omega = (2 * Math.PI * hz) / sampleRate;
+  const cos = Math.cos(omega);
+  const sin = Math.sin(omega);
+  const cos2 = Math.cos(2 * omega);
+  const sin2 = Math.sin(2 * omega);
+  let db = 0;
+  for (const filter of filters) {
+    if (!filter) continue;
+    const [b0, b1, b2, a1, a2] = filter;
+    const num = Math.hypot(b0 + b1 * cos + b2 * cos2, b1 * sin + b2 * sin2);
+    const den = Math.hypot(1 + a1 * cos + a2 * cos2, a1 * sin + a2 * sin2);
+    db += 20 * Math.log10(num / den);
   }
-  amplitudes.forEach((sum, bin) => {
-    amplitudes[bin] = Math.sqrt(sum / windows);
-  });
-  return { amplitudes, binWidth };
+  return db;
+}
+
+export function outputGain(settings: EqSettings, sampleRate: number) {
+  const mid = availableBands(settings, sampleRate)[1];
+  return mid.on ? 10 ** (-Math.max(0, settings.gain) / 20) : 1;
+}
+
+// Exact pass-through at ordinary levels, soft knee toward full scale.
+export const OUTPUT_KNEE = 0.875;
+export const OUTPUT_LIMIT = 0.99;
+export function limitSample(value: number) {
+  const magnitude = Math.min(1, Math.abs(value));
+  if (magnitude <= OUTPUT_KNEE) return value;
+  const t = (magnitude - OUTPUT_KNEE) / (1 - OUTPUT_KNEE);
+  return Math.sign(value) * (magnitude - (1 - OUTPUT_LIMIT) * t * t);
+}
+
+export function filterWindow(
+  input: Float32Array,
+  start: number,
+  output: Float32Array,
+  settings: EqSettings,
+  rate: number,
+) {
+  const filters = eqCoefficients(settings, rate);
+  if (filters.every((filter) => !filter)) {
+    output.set(input.subarray(start, start + output.length));
+    return;
+  }
+  const warmup = Math.max(0, start - Math.ceil(rate * 0.15));
+  const window = input.slice(warmup, start + output.length);
+  for (const filter of filters) {
+    if (!filter) continue;
+    const [b0, b1, b2, a1, a2] = filter;
+    let d1 = 0;
+    let d2 = 0;
+    for (let i = 0; i < window.length; i++) {
+      const x = window[i];
+      const y = b0 * x + d1;
+      d1 = b1 * x - a1 * y + d2;
+      d2 = b2 * x - a2 * y;
+      window[i] = y;
+    }
+  }
+  const gain = outputGain(settings, rate);
+  for (let i = 0; i < output.length; i++)
+    output[i] = limitSample(window[start - warmup + i] * gain);
 }
