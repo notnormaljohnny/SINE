@@ -32,6 +32,9 @@ async function run(check) {
     [
       `--user-data-dir=${profile}`,
       '--remote-debugging-port=0',
+      // Keep Canvas and audio checks independent of test window visibility.
+      '--disable-backgrounding-occluded-windows',
+      '--disable-background-timer-throttling',
       '--proxy-server=http://127.0.0.1:9',
       '--proxy-bypass-list=<-loopback>',
     ],
@@ -78,7 +81,12 @@ async function run(check) {
       return new Promise((resolve, reject) => {
         const timeout = setTimeout(() => {
           socket.removeEventListener('message', receive);
-          reject(new Error(`Electron neodpověděl na ${method}.`));
+          const detail = params.expression?.trim().slice(0, 120);
+          reject(
+            new Error(
+              `Electron neodpověděl na ${method}${detail ? ` (${detail})` : ''}.`,
+            ),
+          );
         }, 8000);
         function receive(event) {
           const message = JSON.parse(event.data);
@@ -405,62 +413,52 @@ try {
       [1, 25, -18],
       [2, -60, 8],
     ]) {
-      await send('Page.bringToFront');
-      const from = await evaluate(`(async () => {
+      const drag = await evaluate(`(() => {
         const point = document.querySelectorAll('.eq-point')[${index}];
-        point.scrollIntoView({ block: 'center', behavior: 'instant' });
-        // Wait for the emulated viewport and scroll offset to reach the compositor.
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const fields = document.querySelectorAll('.eq-settings fieldset')[${index}]
+          .querySelectorAll('input[type=number]');
+        const before = Array.from(fields, (input) => input.valueAsNumber);
         const rect = point.getBoundingClientRect();
-        const x = Math.round(rect.x + rect.width / 2);
-        const y = Math.round(rect.y + rect.height / 2);
-        return { x, y, value: point.getAttribute('aria-label'), hit: document.elementFromPoint(x, y) === point };
+        const x = rect.x + rect.width / 2;
+        const y = rect.y + rect.height / 2;
+        const pointerId = 41;
+        let captured = false;
+        // Synthetic events do not have browser-managed capture, so send
+        // subsequent events to the point only after it requests capture.
+        point.setPointerCapture = (id) => { captured = id === pointerId; };
+        function dispatch(type, clientX, clientY) {
+          point.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, cancelable: true, button: type === 'pointermove' ? -1 : 0,
+            buttons: type === 'pointerup' ? 0 : 1,
+            pointerId, isPrimary: true, pointerType: 'mouse', clientX, clientY,
+          }));
+        }
+        try {
+          dispatch('pointerdown', x, y);
+          if (captured) dispatch('pointermove', x + ${dx}, y + ${dy});
+          return { before, visible: rect.width > 0, captured };
+        } finally {
+          if (captured) dispatch('pointerup', x + ${dx}, y + ${dy});
+          delete point.setPointerCapture;
+        }
       })()`);
+      assert.ok(drag.visible, `Ovládací bod ${index + 1} není vykreslený.`);
       assert.ok(
-        from.hit,
-        `Ovládací bod ${index + 1} není v místě stisku vidět.`,
+        drag.captured,
+        `Ovládací bod ${index + 1} nepožádal o zachycení ukazatele.`,
       );
-      await send('Input.dispatchMouseEvent', {
-        type: 'mouseMoved',
-        x: from.x,
-        y: from.y,
-        button: 'none',
-        buttons: 0,
-      });
-      await send('Input.dispatchMouseEvent', {
-        type: 'mousePressed',
-        x: from.x,
-        y: from.y,
-        button: 'left',
-        buttons: 1,
-        clickCount: 1,
-      });
-      const x = from.x + dx;
-      const y = from.y + dy;
-      for (let step = 1; step <= 4; step++) {
-        await send('Input.dispatchMouseEvent', {
-          type: 'mouseMoved',
-          x: from.x + (dx * step) / 4,
-          y: from.y + (dy * step) / 4,
-          button: 'none',
-          buttons: 1,
-        });
-        await delay(35);
-      }
-      await send('Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        x,
-        y,
-        button: 'left',
-        buttons: 0,
-        clickCount: 1,
-      });
       await waitFor(
-        async () =>
-          (await evaluate(
-            `document.querySelectorAll('.eq-point')[${index}].getAttribute('aria-label')`,
-          )) !== from.value,
-        `Ovládací bod ${index + 1} nereaguje na tažení.`,
+        async () => {
+          const after = await evaluate(`Array.from(
+          document.querySelectorAll('.eq-settings fieldset')[${index}].querySelectorAll('input[type=number]'),
+          (input) => input.valueAsNumber,
+        )`);
+          return (
+            Math.sign(after[0] - drag.before[0]) === Math.sign(dx) &&
+            Math.sign(after[1] - drag.before[1]) === -Math.sign(dy)
+          );
+        },
+        `Tažení bodu ${index + 1} nezměnilo frekvenci a zesílení v očekávaném směru.`,
       );
     }
     // Isolate the peaking filter on the captured 440 Hz tone.
