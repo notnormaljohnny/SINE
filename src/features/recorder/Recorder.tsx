@@ -41,7 +41,10 @@ export default function Recorder({
     removeRecording,
     retryStorage,
   } = recorder;
-  const [equalizer, setEqState] = useState(DEFAULT_EQ);
+  const [eq, setEqState] = useState({
+    settings: DEFAULT_EQ,
+    preset: 0 as number | null,
+  });
   const section = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -165,6 +168,11 @@ export default function Recorder({
         různých zvuků nebo hudební nástroj. Na složitějším zvuku lépe uslyšíš
         rozdíly mezi basy, středy a výškami.
       </p>
+      {!pcm && (
+        <p>
+          Zvukové předvolby najdeš nad frekvenčním spektrem hotové nahrávky.
+        </p>
+      )}
       {state.status === 'recording' && (
         <label className="recording-time">
           Zbývající čas{' '}
@@ -192,10 +200,11 @@ export default function Recorder({
             pcm={pcm}
             offset={offset}
             position={position}
-            equalizer={equalizer}
-            onEqualizer={(settings) => {
+            equalizer={eq.settings}
+            preset={eq.preset}
+            onEqualizer={(settings, preset) => {
               setEqualizer(settings);
-              setEqState(settings);
+              setEqState({ settings, preset });
             }}
             taps={taps}
           />

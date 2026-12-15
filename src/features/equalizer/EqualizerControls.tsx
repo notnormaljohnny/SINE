@@ -201,7 +201,52 @@ function NumberControl({
   );
 }
 
-export function EqualizerControls({
+export function EqualizerPresetControls({
+  preset,
+  enabled,
+  toggle,
+  choose,
+}: {
+  preset: number | null;
+  enabled: boolean;
+  toggle: (enabled: boolean) => void;
+  choose: (index: number) => void;
+}) {
+  return (
+    <div className="recorder-controls analysis-controls">
+      <label>
+        Zvuková předvolba{' '}
+        <select
+          aria-label="Předvolba ekvalizéru"
+          value={preset ?? -1}
+          onChange={(event) => choose(Number(event.currentTarget.value))}
+        >
+          {EQ_PRESETS.map(({ name }, index) => (
+            <option key={name} value={index}>
+              {name}
+            </option>
+          ))}
+          <option value={-1} disabled>
+            Vlastní
+          </option>
+        </select>
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(event) => toggle(event.currentTarget.checked)}
+        />{' '}
+        Zapnout ekvalizér
+      </label>
+      <button type="button" onClick={() => choose(0)}>
+        Obnovit původní zvuk
+      </button>
+    </div>
+  );
+}
+
+export function EqualizerBandControls({
   settings,
   change,
   rate,
@@ -210,126 +255,79 @@ export function EqualizerControls({
   change: (next: EqSettings) => void;
   rate: number;
 }) {
-  const preset = EQ_PRESETS.findIndex(({ settings: saved }) =>
-    BANDS.every(
-      (band) =>
-        saved.bands[band].on === settings.bands[band].on &&
-        saved.bands[band].hz === settings.bands[band].hz &&
-        saved.bands[band].gain === settings.bands[band].gain,
-    ),
-  );
+  if (!settings.enabled) return null;
   return (
     <>
-      <div className="recorder-controls analysis-controls">
-        <label>
-          <input
-            type="checkbox"
-            checked={settings.enabled}
-            onChange={(event) =>
-              change({ ...settings, enabled: event.currentTarget.checked })
-            }
-          />{' '}
-          Zapnout ekvalizér
-        </label>
-        <label>
-          Předvolba{' '}
-          <select
-            aria-label="Předvolba ekvalizéru"
-            value={preset}
-            onChange={(event) =>
-              change(EQ_PRESETS[Number(event.currentTarget.value)].settings)
-            }
-          >
-            {preset < 0 && (
-              <option value={-1} disabled>
-                Vlastní
-              </option>
-            )}
-            {EQ_PRESETS.map(({ name }, index) => (
-              <option key={name} value={index}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" onClick={() => change(EQ_PRESETS[0].settings)}>
-          Obnovit původní zvuk
-        </button>
+      <p id="eq-keyboard-help">
+        Pohybuj body v grafu. Šipky vlevo a vpravo mění frekvenci, šipky nahoru
+        a dolů mění zesílení. Mezerník zapíná nebo vypíná filtr.
+      </p>
+      <div className="eq-settings">
+        {BANDS.map((band) => {
+          const { min, max } = bandLimits(band, rate);
+          const { name } = EQ_FILTERS[band];
+          if (max < min)
+            return <p key={band}>{name} je mimo rozsah záznamu.</p>;
+          const { hz, on, gain } = settings.bands[band];
+          return (
+            <fieldset key={band}>
+              <legend>
+                {band + 1}. {name}
+              </legend>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  aria-label={`${name} zapnutý`}
+                  onChange={(event) =>
+                    change(
+                      setBand(
+                        settings,
+                        band,
+                        { on: event.currentTarget.checked },
+                        rate,
+                      ),
+                    )
+                  }
+                />{' '}
+                Zapnuto
+              </label>
+              <label>
+                {' '}
+                Frekvence (Hz){' '}
+                <NumberControl
+                  name={`${name} v Hz`}
+                  min={min}
+                  max={max}
+                  value={Math.min(max, hz)}
+                  change={(value) =>
+                    change(setBand(settings, band, { hz: value }, rate))
+                  }
+                />
+              </label>
+              <label>
+                {' '}
+                Zesílení (dB){' '}
+                <NumberControl
+                  name={`${name} zesílení v dB`}
+                  min={EQ_MIN_DB}
+                  max={EQ_LIMIT}
+                  step={0.1}
+                  value={gain}
+                  change={(value) =>
+                    change(setBand(settings, band, { gain: value }, rate))
+                  }
+                />
+              </label>
+            </fieldset>
+          );
+        })}
       </div>
-      {settings.enabled && (
-        <>
-          <p id="eq-keyboard-help">
-            Pohybuj body v grafu. Šipky vlevo a vpravo mění frekvenci, šipky
-            nahoru a dolů mění zesílení. Mezerník zapíná nebo vypíná filtr.
-          </p>
-          <div className="eq-settings">
-            {BANDS.map((band) => {
-              const { min, max } = bandLimits(band, rate);
-              const { name } = EQ_FILTERS[band];
-              if (max < min)
-                return <p key={band}>{name} je mimo rozsah záznamu.</p>;
-              const { hz, on, gain } = settings.bands[band];
-              return (
-                <fieldset key={band}>
-                  <legend>
-                    {band + 1}. {name}
-                  </legend>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      aria-label={`${name} zapnutý`}
-                      onChange={(event) =>
-                        change(
-                          setBand(
-                            settings,
-                            band,
-                            { on: event.currentTarget.checked },
-                            rate,
-                          ),
-                        )
-                      }
-                    />{' '}
-                    Zapnuto
-                  </label>
-                  <label>
-                    {' '}
-                    Frekvence (Hz){' '}
-                    <NumberControl
-                      name={`${name} v Hz`}
-                      min={min}
-                      max={max}
-                      value={Math.min(max, hz)}
-                      change={(value) =>
-                        change(setBand(settings, band, { hz: value }, rate))
-                      }
-                    />
-                  </label>
-                  <label>
-                    {' '}
-                    Zesílení (dB){' '}
-                    <NumberControl
-                      name={`${name} zesílení v dB`}
-                      min={EQ_MIN_DB}
-                      max={EQ_LIMIT}
-                      step={0.1}
-                      value={gain}
-                      change={(value) =>
-                        change(setBand(settings, band, { gain: value }, rate))
-                      }
-                    />
-                  </label>
-                </fieldset>
-              );
-            })}
-          </div>
-          <p>
-            Basy mění oblast pod zvolenou frekvencí a výšky oblast nad ní.
-            Středy mění oblast kolem zvolené frekvence. Velký útlum krajních
-            pásem ponechá převážně zvuk z druhé strany přechodu.
-          </p>
-        </>
-      )}
+      <p>
+        Basy mění oblast pod zvolenou frekvencí a výšky oblast nad ní. Středy
+        mění oblast kolem zvolené frekvence. Velký útlum krajních pásem ponechá
+        převážně zvuk z druhé strany přechodu. Předvolby jsou výukové ilustrace.
+      </p>
     </>
   );
 }

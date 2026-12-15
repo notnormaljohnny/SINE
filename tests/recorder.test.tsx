@@ -1522,7 +1522,7 @@ describe('modul nahrávání v DOM', () => {
     expect(graph.textContent).toContain('Účinek EQ (dB)');
     expect(graph.querySelector('[aria-label="Výšky v Hz"]')).toHaveProperty(
       'value',
-      '800',
+      '600',
     );
     await choose(2);
     expect(
@@ -1532,7 +1532,7 @@ describe('modul nahrávání v DOM', () => {
     ).toEqual(['true', 'true', 'true']);
     expect(graph.querySelector('[aria-label="Basy v Hz"]')).toHaveProperty(
       'value',
-      '500',
+      '450',
     );
     await click('Přehrát nahrávku');
 
@@ -1548,7 +1548,7 @@ describe('modul nahrávání v DOM', () => {
       ),
     );
     expect(bandGains[0].setTargetAtTime).toHaveBeenLastCalledWith(
-      -29,
+      -35,
       0,
       0.008,
     );
@@ -1614,11 +1614,11 @@ describe('modul nahrávání v DOM', () => {
       0,
       0.008,
     );
-    expect(params[0].setTargetAtTime).toHaveBeenLastCalledWith(510, 0, 0.008);
+    expect(params[0].setTargetAtTime).toHaveBeenLastCalledWith(459, 0, 0.008);
     expect(select.selectedOptions[0].textContent).toBe('Vlastní');
     expect(graph.querySelector('[aria-label="Basy v Hz"]')).toHaveProperty(
       'value',
-      '510',
+      '459',
     );
 
     await act(async () =>
@@ -1637,10 +1637,20 @@ describe('modul nahrávání v DOM', () => {
     );
     expect(graph.querySelector('[aria-label="Basy v Hz"]')).toHaveProperty(
       'value',
-      '510',
+      '459',
     );
+    await choose(3);
+    expect(params[1].setTargetAtTime).toHaveBeenLastCalledWith(1500, 0, 0.008);
+    expect(bandGains[1].setTargetAtTime).toHaveBeenLastCalledWith(0, 0, 0.008);
+    expect(gains[0].setTargetAtTime).toHaveBeenLastCalledWith(0, 0, 0.008);
     await click('Obnovit původní zvuk');
     expect(select.selectedOptions[0].textContent).toBe('Původní zvuk');
+    expect(gains[0].setTargetAtTime).toHaveBeenLastCalledWith(1, 0, 0.008);
+    expect(
+      [...graph.querySelectorAll('.eq-point')].every(
+        (point) => point.getAttribute('aria-pressed') === 'false',
+      ),
+    ).toBe(true);
     expect(node.start).toHaveBeenCalledOnce();
     const closed = close.mock.calls.length;
     expect(stored?.channels[0]).toEqual(before);
@@ -1651,6 +1661,100 @@ describe('modul nahrávání v DOM', () => {
     expect(disconnectGraph).toHaveBeenCalledTimes(disconnected + 18);
     expect(close).toHaveBeenCalledTimes(closed + 1);
     expect(container.querySelector('.spectrum')).toBeNull();
+  });
+
+  it('nabídne výběr nad grafem a sladí předvolbu s body, poli a oběma křivkami', async () => {
+    const rate = 32768;
+    const buffer = audioBuffer(8192, rate);
+    const signal = Float32Array.from({ length: 8192 }, (_, frame) =>
+      [128, 440, 1400, 6400].reduce(
+        (sum, hz) => sum + 0.1 * Math.sin((2 * Math.PI * hz * frame) / rate),
+        0,
+      ),
+    );
+    for (let channel = 0; channel < 2; channel++)
+      buffer.getChannelData(channel).set(signal);
+    decode.mockResolvedValueOnce(buffer);
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    const chart = container.querySelector('.spectrum')!;
+    const select = chart.querySelector('select')!;
+    const canvas = chart.querySelector('canvas')!;
+    Object.defineProperties(canvas, {
+      clientWidth: { value: 640 },
+      clientHeight: { value: 160 },
+    });
+    expect(
+      select.compareDocumentPosition(canvas) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect([...select.options].map((option) => option.textContent)).toEqual([
+      'Původní zvuk',
+      'Pod vodou',
+      'Vysílačka',
+      'Telefon',
+      'Vlastní',
+    ]);
+    const strokes = new Map<string, number[][]>();
+    let pathStart = 0;
+    drawing.beginPath.mockImplementation(() => {
+      pathStart = drawing.lineTo.mock.calls.length;
+    });
+    drawing.stroke.mockImplementation(() => {
+      const color = (drawing as unknown as CanvasRenderingContext2D)
+        .strokeStyle as string;
+      strokes.set(color, drawing.lineTo.mock.calls.slice(pathStart));
+    });
+    const drawPreset = async (value: string) => {
+      drawing.lineTo.mockClear();
+      strokes.clear();
+      await act(async () => {
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      raf.mock.lastCall?.[0](performance.now());
+      const points = [...chart.querySelectorAll('.eq-point')];
+      const fields = [
+        ...chart.querySelectorAll<HTMLInputElement>(
+          '.eq-settings input[type=number]',
+        ),
+      ];
+      return {
+        labels: points.map((point) => point.getAttribute('aria-label')),
+        activated: points.map((point) => point.getAttribute('aria-pressed')),
+        fields: fields.map((field) => field.valueAsNumber),
+        filtered:
+          chart.querySelectorAll<HTMLInputElement>('.eq-legend input')[1]
+            .checked,
+        filteredCurve: strokes.get('#a23526'),
+        responseCurve: strokes.get('#623b88'),
+      };
+    };
+    const underwater = await drawPreset('1');
+    expect(underwater.fields).toEqual([250, 3, 1000, -6, 600, -36]);
+    expect(underwater.labels).toEqual([
+      'Basy, 250 Hz, 3 dB',
+      'Středy, 1000 Hz, -6 dB',
+      'Výšky, 600 Hz, -36 dB',
+    ]);
+    expect(underwater.activated).toEqual(['true', 'true', 'true']);
+    expect(underwater.filtered).toBe(true);
+    const radio = await drawPreset('2');
+    expect(radio.fields).toEqual([450, -36, 1400, 10, 3000, -36]);
+    expect(underwater.filteredCurve?.length).toBeGreaterThan(100);
+    expect(radio.filteredCurve).not.toEqual(underwater.filteredCurve);
+    expect(radio.responseCurve).not.toEqual(underwater.responseCurve);
+    const phone = await drawPreset('3');
+    expect(phone.fields).toEqual([300, -36, 1500, 0, 3400, -36]);
+    expect(phone.activated).toEqual(['true', 'false', 'true']);
+    expect(phone.filteredCurve).not.toEqual(radio.filteredCurve);
+    expect(phone.responseCurve).not.toEqual(radio.responseCurve);
+    const original = await drawPreset('0');
+    expect(original.filtered).toBe(false);
+    expect(original.fields).toEqual([250, 0, 1000, 0, 4000, 0]);
+    expect(original.activated).toEqual(['false', 'false', 'false']);
+    expect(original.filteredCurve).toBeUndefined();
+    drawing.beginPath.mockReset();
+    drawing.stroke.mockReset();
   });
 
   it('přetáhne střed na −48 dB a po zrušení tažení další pohyb ignoruje', async () => {

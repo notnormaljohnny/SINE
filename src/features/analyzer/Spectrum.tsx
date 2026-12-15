@@ -4,12 +4,14 @@ import type { EqualizerTaps } from '../../audio/playbackEqualizer';
 import {
   eqCoefficients,
   filterWindow,
+  EQ_PRESETS,
   peakAmplitude,
   responseDb,
   type EqSettings,
 } from '../../dsp/equalizer';
 import {
-  EqualizerControls,
+  EqualizerBandControls,
+  EqualizerPresetControls,
   EqualizerPoints,
   EQ_TICKS,
   EQ_TRACE,
@@ -43,6 +45,7 @@ export default function Spectrum({
   position,
   offset,
   equalizer,
+  preset,
   onEqualizer,
   taps,
 }: {
@@ -50,7 +53,8 @@ export default function Spectrum({
   position?: PlaybackPosition;
   offset: number;
   equalizer: EqSettings;
-  onEqualizer: (settings: EqSettings) => void;
+  preset: number | null;
+  onEqualizer: (settings: EqSettings, preset: number | null) => void;
   taps?: EqualizerTaps;
 }) {
   const { channels, sampleRate } = pcm;
@@ -86,6 +90,19 @@ export default function Spectrum({
   const [selection, selectSpectrum] = useState<'original' | 'filtered' | null>(
     'filtered',
   );
+  const [presetRevision, refreshPresetInputs] = useState(0);
+  function choosePreset(index: number) {
+    const next = EQ_PRESETS[index];
+    if (!next) return;
+    // Keep the neutral values visible while the disabled bands bypass the PCM.
+    onEqualizer({ ...next.settings, enabled: true }, index);
+    selectSpectrum(index === 0 ? 'original' : 'filtered');
+    refreshPresetInputs((revision) => revision + 1);
+  }
+  function changeBand(settings: EqSettings) {
+    onEqualizer(settings, null);
+  }
+
   const [characteristic, showCharacteristic] = useState(true);
   const spectrum = equalizer.enabled ? selection : 'original';
   const display = useRef({ equalizer, spectrum, characteristic });
@@ -535,6 +552,12 @@ export default function Spectrum({
             okamžitou hodnotu FFT binu. Sondu lze ovládat šipkami, myší nebo
             klepnutím.
           </p>
+          <EqualizerPresetControls
+            preset={preset}
+            enabled={equalizer.enabled}
+            toggle={(enabled) => onEqualizer({ ...equalizer, enabled }, preset)}
+            choose={choosePreset}
+          />
           <div className="spectrum-units">
             <span>Spektrum (dBFS)</span>
             {equalizer.enabled && <span>Účinek EQ (dB)</span>}
@@ -565,7 +588,7 @@ export default function Spectrum({
                 {equalizer.enabled && (
                   <EqualizerPoints
                     settings={equalizer}
-                    change={onEqualizer}
+                    change={changeBand}
                     rate={sampleRate}
                     maxHz={maxHz}
                   />
@@ -658,9 +681,10 @@ export default function Spectrum({
               </li>
             </ul>
           )}
-          <EqualizerControls
+          <EqualizerBandControls
+            key={presetRevision}
             settings={equalizer}
-            change={onEqualizer}
+            change={changeBand}
             rate={sampleRate}
           />
           {equalizer.enabled && (

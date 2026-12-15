@@ -40,19 +40,19 @@ export const EQ_PRESETS = [
     { hz: 4000, on: false, gain: 0 },
   ]),
   preset('Pod vodou', [
-    { hz: 250, on: false, gain: 0 },
-    { hz: 1000, on: false, gain: 0 },
-    { hz: 800, on: true, gain: -32 },
+    { hz: 250, on: true, gain: 3 },
+    { hz: 1000, on: true, gain: -6 },
+    { hz: 600, on: true, gain: -36 },
   ]),
   preset('Vysílačka', [
-    { hz: 500, on: true, gain: -30 },
-    { hz: 1400, on: true, gain: 4 },
-    { hz: 2500, on: true, gain: -30 },
+    { hz: 450, on: true, gain: -36 },
+    { hz: 1400, on: true, gain: 10 },
+    { hz: 3000, on: true, gain: -36 },
   ]),
   preset('Telefon', [
-    { hz: 300, on: true, gain: -24 },
-    { hz: 1000, on: false, gain: 0 },
-    { hz: 3400, on: true, gain: -24 },
+    { hz: 300, on: true, gain: -36 },
+    { hz: 1500, on: false, gain: 0 },
+    { hz: 3400, on: true, gain: -36 },
   ]),
 ];
 export const DEFAULT_EQ = EQ_PRESETS[0].settings;

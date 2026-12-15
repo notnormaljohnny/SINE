@@ -183,19 +183,25 @@ async function checkCharts(evaluate, panel, width) {
 
 try {
   await run(async (evaluate, send) => {
-    // Replace only the microphone with a 440 Hz test source. The packaged
+    // Replace only the microphone with four known tones. The packaged
     // renderer still executes its actual capture, worklet and IndexedDB code.
     await evaluate(`(() => {
       navigator.mediaDevices.getUserMedia = async () => {
         const context = new AudioContext();
-        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        gain.gain.value = 0.055;
         const output = context.createMediaStreamDestination();
-        oscillator.frequency.value = 440;
-        oscillator.connect(output);
-        oscillator.start();
+        gain.connect(output);
+        const tones = [120, 440, 1400, 6400].map((hz) => {
+          const tone = context.createOscillator();
+          tone.frequency.value = hz;
+          tone.connect(gain);
+          tone.start();
+          return tone;
+        });
         const [track] = output.stream.getAudioTracks();
         const stop = track.stop.bind(track);
-        track.stop = () => { stop(); oscillator.stop(); void context.close(); };
+        track.stop = () => { stop(); tones.forEach((tone) => tone.stop()); void context.close(); };
         await context.resume();
         return output.stream;
       };
@@ -291,10 +297,31 @@ try {
     assert.ok(selection.width >= 2);
     assert.notEqual(selection.position, from);
     await evaluate("document.querySelector('#tab-recorder').click()");
+    const options = await evaluate(`(() => {
+      const preset = document.querySelector('[aria-label="Předvolba ekvalizéru"]');
+      const chart = document.querySelector('.spectrum-chart');
+      return {
+        above: preset.getBoundingClientRect().bottom <= chart.getBoundingClientRect().top,
+        visible: preset.getBoundingClientRect().width > 0 && getComputedStyle(preset).visibility === 'visible',
+        names: Array.from(preset.options, (option) => option.textContent),
+        selected: preset.value,
+      };
+    })()`);
+    assert.deepEqual(options, {
+      above: true,
+      visible: true,
+      names: ['Původní zvuk', 'Pod vodou', 'Vysílačka', 'Telefon', 'Vlastní'],
+      selected: '0',
+    });
+    async function choosePreset(index) {
+      await evaluate(`(() => {
+        const preset = document.querySelector('[aria-label="Předvolba ekvalizéru"]');
+        preset.value = '${index}';
+        preset.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+    }
+    await choosePreset(2);
     await evaluate(`(() => {
-      const preset = document.querySelector('.spectrum select');
-      preset.value = '2';
-      preset.dispatchEvent(new Event('change', { bubbles: true }));
       window.sineStarts = 0;
       const start = AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start = function (...args) {
@@ -303,21 +330,39 @@ try {
       };
       window.sineReadings = [];
       const read = AnalyserNode.prototype.getFloatTimeDomainData;
+      const weights = [120, 440, 1400, 6400].map((hz) => {
+        const sine = new Float64Array(4096);
+        const cosine = new Float64Array(4096);
+        for (let frame = 0; frame < 4096; frame++) {
+          const hann = 0.5 - 0.5 * Math.cos(2 * Math.PI * frame / 4096);
+          const phase = 2 * Math.PI * hz * frame / ${integer(details[1])};
+          sine[frame] = hann * Math.sin(phase);
+          cosine[frame] = hann * Math.cos(phase);
+        }
+        return { sine, cosine };
+      });
       AnalyserNode.prototype.getFloatTimeDomainData = function (samples) {
         read.call(this, samples);
-        if (samples.length < 4096) return;
+        if (samples.length !== 4096) return;
         const peak = samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
-        const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
-        window.sineReadings.push({ peak, rms });
+        const magnitudes = weights.map(({ sine, cosine }) => {
+          let real = 0;
+          let imaginary = 0;
+          for (let frame = 0; frame < samples.length; frame++) {
+            real += samples[frame] * cosine[frame];
+            imaginary += samples[frame] * sine[frame];
+          }
+          return Math.hypot(real, imaginary);
+        });
+        window.sineReadings.push({ peak, magnitudes });
         if (window.sineReadings.length > 4) window.sineReadings.shift();
       };
     })()`);
-    assert.deepEqual(
-      await evaluate(
+    const fields = () =>
+      evaluate(
         `Array.from(document.querySelectorAll('.spectrum fieldset input[type=number]'), (input) => input.valueAsNumber)`,
-      ),
-      [500, -30, 1400, 4, 2500, -30],
-    );
+      );
+    assert.deepEqual(await fields(), [450, -36, 1400, 10, 3000, -36]);
     for (const width of [320, 900]) {
       await send('Emulation.setDeviceMetricsOverride', {
         width,
@@ -334,14 +379,27 @@ try {
     await evaluate(
       `[...document.querySelectorAll('#recorder button')].find((button) => button.textContent === 'Přehrát nahrávku').click()`,
     );
-    await waitFor(
-      () =>
-        evaluate(`(() => {
+    for (const [index, expectedFields, expectedDb] of [
+      [2, [450, -36, 1400, 10, 3000, -36], [-34.7, -17.3, 1.9, -30]],
+      [1, [250, 3, 1000, -6, 600, -36], [2.3, -14, -35.1, -36.1]],
+      [3, [300, -36, 1500, 0, 3400, -36], [-31.8, -11.7, -4.9, -28.8]],
+      [0, [250, 0, 1000, 0, 4000, 0], [0, 0, 0, 0]],
+    ]) {
+      await choosePreset(index);
+      assert.deepEqual(await fields(), expectedFields);
+      await waitFor(
+        () =>
+          evaluate(`(() => {
         const [dry, wet] = window.sineReadings.slice(-2);
-        return dry?.rms > 0.5 && wet?.rms > 0.01 && wet.rms < dry.rms * 0.8 && wet.peak <= 1;
+        if (!dry || !wet || wet.peak > 1 || dry.magnitudes.some((value) => value < 30)) return false;
+        return ${JSON.stringify(expectedDb)}.every((expected, bin) =>
+          Math.abs(20 * Math.log10(wet.magnitudes[bin] / dry.magnitudes[bin]) - expected) < 1);
       })()`),
-      'Spektrum nezměřilo skutečný chráněný výstup filtru.',
-    );
+        `Živý výstup zvukové předvolby ${index} neodpovídá očekávanému účinku.`,
+      );
+    }
+    assert.equal(await evaluate('window.sineStarts'), 1);
+    await choosePreset(2);
     for (const [index, dx, dy] of [
       [0, 45, -8],
       [1, 25, -18],
@@ -425,8 +483,8 @@ try {
       () =>
         evaluate(`(() => {
         const [dry, wet] = window.sineReadings.slice(-2);
-        if (!dry || !wet || dry.rms < 0.5) return false;
-        return Math.abs(20 * Math.log10(wet.rms / dry.rms) + 48) < 1;
+        if (!dry || !wet || dry.magnitudes[1] < 30) return false;
+        return Math.abs(20 * Math.log10(wet.magnitudes[1] / dry.magnitudes[1]) + 48) < 1;
       })()`),
       'Středový filtr při 440 Hz nedosáhl skutečného útlumu −48 dB.',
     );

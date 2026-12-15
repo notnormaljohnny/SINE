@@ -107,6 +107,50 @@ it.each([8000, 16000, 48000, 96000])(
   },
 );
 
+it('rozliší všechny zvukové předvolby na témže vícetónovém PCM', () => {
+  const rate = 48000;
+  const frequencies = [120, 440, 1400, 6400];
+  const input = Float32Array.from({ length: rate / 2 }, (_, frame) =>
+    frequencies.reduce(
+      (sum, hz) => sum + 0.055 * Math.sin((2 * Math.PI * hz * frame) / rate),
+      0,
+    ),
+  );
+  const start = input.length / 2;
+  const output = new Float32Array(start);
+
+  const gains = EQ_PRESETS.map(({ settings }) => {
+    filterWindow(input, start, output, settings, rate, 0.22);
+    return frequencies.map((hz) => {
+      let real = 0;
+      let imaginary = 0;
+      for (let frame = 0; frame < output.length; frame++) {
+        const angle = (2 * Math.PI * hz * frame) / rate;
+        real += output[frame] * Math.cos(angle);
+        imaginary += output[frame] * Math.sin(angle);
+      }
+      const measured =
+        20 *
+        Math.log10((2 * Math.hypot(real, imaginary)) / (output.length * 0.055));
+      expect(measured).toBeCloseTo(
+        responseDb(eqCoefficients(settings, rate), hz, rate),
+        1,
+      );
+      return measured;
+    });
+  });
+  const [original, underwater, radio, phone] = gains;
+  original.forEach((value) => expect(value).toBeCloseTo(0, 5));
+  expect(underwater[0]).toBeGreaterThan(2);
+  expect(underwater[3]).toBeLessThan(-35);
+  expect(radio[0]).toBeLessThan(-34);
+  expect(radio[2]).toBeGreaterThan(1.5);
+  expect(radio[3]).toBeLessThan(-29);
+  expect(phone[1]).toBeGreaterThan(radio[1] + 4);
+  expect(phone[2]).toBeLessThan(radio[2] - 5);
+  expect(phone[3]).toBeLessThan(-28);
+});
+
 it('kombinuje účinky v dB a zachová původní vzorky při bypassu nebo při nulovém gainu', () => {
   const rate = 48000;
   const hz = 500;
