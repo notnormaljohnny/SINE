@@ -388,23 +388,27 @@ try {
       });
       await checkCharts(evaluate, 'synthesis', width);
     }
-    await evaluate("document.querySelector('#synthesis summary').focus()");
-    await send('Input.dispatchKeyEvent', {
-      type: 'keyDown',
-      key: 'Enter',
-      code: 'Enter',
-      windowsVirtualKeyCode: 13,
-    });
-    await send('Input.dispatchKeyEvent', {
-      type: 'keyUp',
-      key: 'Enter',
-      code: 'Enter',
-      windowsVirtualKeyCode: 13,
-    });
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     assert.equal(
-      await evaluate("document.querySelector('#synthesis details').open"),
+      await evaluate(`(() => {
+        const summary = document.querySelector('#synthesis summary');
+        summary.focus();
+        return document.activeElement === summary;
+      })()`),
       true,
     );
+    const activate = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      text: ' ',
+      ...activate,
+    });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...activate });
+    await waitFor(
+      () => evaluate("document.querySelector('#synthesis details').open"),
+      'Mezerník neotevřel výukové vysvětlení.',
+    );
+    await send('Emulation.setFocusEmulationEnabled', { enabled: false });
     await evaluate(`(() => {
       const input = document.querySelectorAll('#synthesis input[type=number]')[1];
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '442');
