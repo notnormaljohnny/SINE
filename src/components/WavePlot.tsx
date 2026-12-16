@@ -1,12 +1,8 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 
-export const WAVE_COLORS = [
-  '#075a9c',
-  '#99530d',
-  '#7043a8',
-  '#a32f55',
-  '#176653',
-];
+import { chartPalette, useTheme } from '../shell/theme';
+
+export const WAVE_COLORS = ['data-1', 'data-4', 'data-2', 'data-5', 'data-3'];
 const milliseconds = new Intl.NumberFormat('cs-CZ', {
   maximumFractionDigits: 2,
 });
@@ -38,6 +34,7 @@ export default function WavePlot({
   scale?: number;
   compact?: boolean;
 }) {
+  const theme = useTheme();
   const ref = useRef<HTMLCanvasElement>(null);
   const scaleDescription = useId();
   const verticalScale = useMemo(() => {
@@ -61,6 +58,12 @@ export default function WavePlot({
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
 
+    const ink = chartPalette();
+    const axis = ink('plot-axis');
+    const colors = traces.map((trace) => ({
+      ...trace,
+      color: ink(trace.color),
+    }));
     const draw = () => {
       const ratio = window.devicePixelRatio || 1;
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
@@ -68,7 +71,7 @@ export default function WavePlot({
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       context.clearRect(0, 0, width, height);
-      context.strokeStyle = '#bcbcbc';
+      context.strokeStyle = axis;
       context.lineWidth = ratio;
       context.beginPath();
       context.moveTo(0, height / 2);
@@ -77,7 +80,7 @@ export default function WavePlot({
 
       const y = (value: number) =>
         height / 2 - (value / verticalScale) * height * amplitudeFill;
-      for (const { samples, color, lineWidth = 1, frequencyHz } of traces) {
+      for (const { samples, color, lineWidth = 1, frequencyHz } of colors) {
         const cssWidth = Math.max(1, canvas.clientWidth);
         const dense =
           frequencyHz !== undefined && frequencyHz * duration * 4 > cssWidth;
@@ -111,7 +114,7 @@ export default function WavePlot({
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [traces, verticalScale, duration]);
+  }, [traces, verticalScale, duration, theme]);
 
   return (
     <figure className={compact ? 'waveform waveform--compact' : 'waveform'}>

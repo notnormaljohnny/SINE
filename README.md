@@ -27,7 +27,7 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.8.0 se otevírá v záložce **Fyzika zvuku**. Simulace propojuje pohyb zdroje a částic s prostorovým grafem a časovým grafem virtuální sondy. Ukazuje podélnou harmonickou vlnu ve vzduchu, vodě a oceli a kmitající zdroj ve vakuu. Používá zpomalený čas, zvětšené výchylky a relativní tlak či kompresi. Rychlosti jsou orientační. Každé prostředí je homogenní. SINE-008A byla ručně vyzkoušena. SINE-008B přidává výukové předvolby a kontextové vysvětlivky. V části **Výuka** najdeš osm lekcí s pokusy ve stávajících nástrojích a se čtyřmi otázkami na lekci. Pokrok zůstává v místním profilu a lze jej potvrzeným resetem vymazat nezávisle na nahrávce. Scénář ručního ověření a odborné zdroje uvádí [dokumentace výuky](docs/EDUCATION.md).
+Verze 0.9.0 se otevírá na **Přehledu** se stavem výuky a přímým vstupem do nástrojů. V **Nastavení** lze změnit výchozí tmavý režim na světlý. Volba zůstává uložená místně. V sekci **Laboratoř** najdeš všechny čtyři nástroje. Simulace **Fyzika zvuku** propojuje pohyb zdroje a částic s prostorovým grafem a časovým grafem virtuální sondy. Ukazuje podélnou harmonickou vlnu ve vzduchu, vodě a oceli a kmitající zdroj ve vakuu. Používá zpomalený čas, zvětšené výchylky a relativní tlak či kompresi. Rychlosti jsou orientační. Každé prostředí je homogenní. SINE-008A byla ručně vyzkoušena. SINE-008B přidává výukové předvolby a kontextové vysvětlivky. V části **Výuka** najdeš osm lekcí s pokusy ve stávajících nástrojích a se čtyřmi otázkami na lekci. Pokrok zůstává v místním profilu a lze jej potvrzeným resetem vymazat nezávisle na nahrávce. Scénář ručního ověření a odborné zdroje uvádí [dokumentace výuky](docs/EDUCATION.md).
 
 **Nahrávání a spektrum** nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše deset sekund a ukládá se místně v prohlížeči.
 
@@ -39,7 +39,7 @@ Ve **Fourierově rozkladu nahrávky** zvol 10, 50 nebo 100 ms. Kliknutím do ča
 
 **Výukové předvolby ve Skládání vln** nastaví čistý tón, konstruktivní a destruktivní interferenci, rázy, harmonické složky nebo aproximaci obdélníkové vlny. Po úpravě složky zůstane nastavení označené jako vlastní. Krátký pohled ukazuje jednotlivé kmity. Dlouhý pohled ukazuje jednu sekundu a u dvou blízkých tónů obálku součtu. Poslech spustíš samostatným tlačítkem. Rozbalovací vysvětlivky u nástrojů popisují význam grafů a navrhují, co vyzkoušet.
 
-Rozhraní má bílé pozadí, systémové ovládací prvky a jednoduché grafy. Funkční barvy rozlišují složky, spektra, výběr úseku a polohu kurzoru.
+Rozhraní používá systémové ovládací prvky a společné palety pro text, grafy a stavy. Pravidla pro další vývoj uvádí [SINE Resonance](docs/DESIGN.md).
 
 **Grafický ekvalizér** je součástí spektra rekordéru. Všechny tři body nastavují frekvenci a zesílení. Basy (20–12 000 Hz) a výšky (100–20 000 Hz) používají policové filtry a středy (100–8 000 Hz) používají špičkový filtr. Rozsah všech tří pásem je −48 až +12 dB. Horní meze respektují vzorkovací frekvenci. Body lze táhnout nebo upravit klávesnicí a číselnými poli. Zvukové předvolby najdeš přímo nad grafem hotové nahrávky. Pod vodou, Vysílačka a Telefon slouží jako výukové ilustrace. Původní zvuk vypne všechny filtry a ruční změna se označí jako Vlastní. Na levé ose v dBFS lze zobrazit původní nebo upravené spektrum. Charakteristiku filtrů na pravé ose v dB lze skrýt samostatně. Při poslechu lze filtry měnit nebo vypnout bez změny pozice. Fourierův rozklad i úložiště dál používají původní PCM.
 
@@ -59,7 +59,7 @@ Příkazy pro sestavení na Macu s Node.js 24 a npm 11:
 | `npm run desktop:dev`    | Electron s lokálním Vite a odděleným vývojovým profilem   |
 | `npm run build`          | Produkční webové soubory v `dist/`                        |
 | `npm run desktop:build`  | `release/SINE-darwin-<arch>/SINE.app`                     |
-| `npm run desktop:dmg`    | Aplikace a obraz `release/SINE-0.8.0-macos-<arch>.dmg`    |
+| `npm run desktop:dmg`    | Aplikace a obraz `release/SINE-0.9.0-macos-<arch>.dmg`    |
 | `npm run desktop:verify` | Kontrola podpisu, údajů aplikace a licencí v balíku       |
 | `npm run desktop:smoke`  | Ověření zabalené aplikace bez sítě se syntetickým vstupem |
 

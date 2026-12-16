@@ -4,7 +4,7 @@ import {
   lessonStatus,
   progressCount,
   startAttempt,
-  useLearningProgress,
+  type useLearningProgress,
   type LessonId,
   type LessonProgress,
 } from './learningProgress';
@@ -25,8 +25,8 @@ function SignalExample({
   return (
     <figure className="education-example">
       <svg viewBox="0 0 216 85" aria-hidden="true">
-        <path d="M 8 38 H 208" stroke="#888" />
-        <path d={path} fill="none" stroke="#075a9c" strokeWidth="2" />
+        <path d="M 8 38 H 208" stroke="var(--plot-axis)" />
+        <path d={path} fill="none" stroke="var(--data-1)" strokeWidth="2" />
         {diagram === 'sampling' ? (
           Array.from({ length: 9 }, (_, i) => (
             <circle
@@ -34,11 +34,15 @@ function SignalExample({
               cx={8 + (scale * i) / 8}
               cy={y(i / 8)}
               r="3"
-              fill="#222"
+              fill="var(--plot-neutral)"
             />
           ))
         ) : (
-          <path d="M 8 68 V 76 H 208 V 68" fill="none" stroke="#222" />
+          <path
+            d="M 8 68 V 76 H 208 V 68"
+            fill="none"
+            stroke="var(--plot-neutral)"
+          />
         )}
       </svg>
       <figcaption>
@@ -69,14 +73,24 @@ function experimentLabel(experiment: Experiment) {
 
 export default function LearningModule({
   active,
+  learning,
+  activeId,
+  quiz,
+  setQuiz,
+  onOpen,
+  onList,
   onExperiment,
 }: {
   active: boolean;
+  learning: ReturnType<typeof useLearningProgress>;
+  activeId: LessonId | undefined;
+  quiz: boolean;
+  setQuiz: (value: boolean) => void;
+  onOpen: (id: LessonId) => void;
+  onList: () => void;
   onExperiment: (experiment: Experiment, returnId: string) => void;
 }) {
-  const { progress, available, save, resetProgress } = useLearningProgress();
-  const [activeId, setActiveId] = useState<LessonId>();
-  const [quiz, setQuiz] = useState(false);
+  const { progress, available, save, resetProgress } = learning;
   const [reset, setReset] = useState<'closed' | 'confirm' | 'failed'>('closed');
   const heading = useRef<HTMLHeadingElement>(null);
   const lesson = lessons.find(({ id }) => id === activeId);
@@ -99,17 +113,8 @@ export default function LearningModule({
   }, [active, activeId, quiz]);
 
   function open(id: LessonId) {
-    setActiveId(id);
-    setQuiz(Boolean(progress.lessons[id]?.attempt));
     setReset('closed');
-    save({
-      ...progress,
-      lastLesson: id,
-      lessons: {
-        ...progress.lessons,
-        [id]: progress.lessons[id] ?? {},
-      },
-    });
+    onOpen(id);
   }
 
   function storeLesson(id: LessonId, next: LessonProgress) {
@@ -124,13 +129,13 @@ export default function LearningModule({
 
   return (
     <section className="education-module" aria-labelledby="education-title">
-      <h2
+      <h1
         id="education-title"
         tabIndex={-1}
         ref={!lesson ? heading : undefined}
       >
         Výuka
-      </h2>
+      </h1>
       {!available && (
         <p role="status">
           Ukládání pokroku je nedostupné. Pokrok je k dispozici během této
@@ -212,18 +217,12 @@ export default function LearningModule({
         </>
       ) : (
         <article>
-          <button
-            type="button"
-            onClick={() => {
-              setQuiz(false);
-              setActiveId(undefined);
-            }}
-          >
+          <button type="button" className="text-action" onClick={onList}>
             Přehled lekcí
           </button>
-          <h3 id="education-lesson-title" tabIndex={-1} ref={heading}>
+          <h2 id="education-lesson-title" tabIndex={-1} ref={heading}>
             {lesson.title}
-          </h3>
+          </h2>
           {quiz ? (
             <LessonQuiz
               key={lesson.id}
@@ -247,7 +246,7 @@ export default function LearningModule({
               </p>
               {lesson.sections.map(({ title, paragraphs }) => (
                 <section key={title}>
-                  <h4>{title}</h4>
+                  <h3>{title}</h3>
                   {paragraphs.map((paragraph) => (
                     <p key={paragraph}>{paragraph}</p>
                   ))}
@@ -256,7 +255,7 @@ export default function LearningModule({
               {'diagram' in lesson && (
                 <SignalExample diagram={lesson.diagram} />
               )}
-              <h4>Vyzkoušej si</h4>
+              <h3>Vyzkoušej si</h3>
               <p>
                 Předvolby změní nastavení ve Skládání vln. Poslech i nahrávání
                 spouštíš samostatně.
@@ -265,7 +264,7 @@ export default function LearningModule({
                 const id = `experiment-${lesson.id}-${experiment.id}`;
                 return (
                   <section key={experiment.id} className="education-experiment">
-                    <h5>{experiment.title}</h5>
+                    <h4>{experiment.title}</h4>
                     <ol>
                       {experiment.steps.map((step) => (
                         <li key={step}>{step}</li>
@@ -286,7 +285,7 @@ export default function LearningModule({
                   </section>
                 );
               })}
-              <h4>Co si zapamatovat</h4>
+              <h3>Co si zapamatovat</h3>
               <ul>
                 {lesson.summary.map((item) => (
                   <li key={item}>{item}</li>

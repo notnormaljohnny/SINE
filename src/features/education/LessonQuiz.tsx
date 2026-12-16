@@ -97,7 +97,12 @@ export default function LessonQuiz({
         </fieldset>
         {answer ? (
           <>
-            <p tabIndex={-1} ref={feedback}>
+            <p
+              className="education-feedback"
+              data-correct={answer.optionId === question.correct}
+              tabIndex={-1}
+              ref={feedback}
+            >
               <strong>
                 {answer.optionId === question.correct
                   ? 'Správně.'

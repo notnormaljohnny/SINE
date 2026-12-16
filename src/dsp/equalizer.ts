@@ -6,21 +6,18 @@ export const EQ_FILTERS = [
     name: 'Basy',
     min: 20,
     max: 12000,
-    color: '#075a9c',
   },
   {
     type: 'peaking',
     name: 'Středy',
     min: 100,
     max: 8000,
-    color: '#7043a8',
   },
   {
     type: 'highshelf',
     name: 'Výšky',
     min: 100,
     max: 20000,
-    color: '#176653',
   },
 ] as const;
 export type Band = 0 | 1 | 2;

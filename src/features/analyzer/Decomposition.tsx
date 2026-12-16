@@ -60,7 +60,7 @@ export default function Decomposition({
     })) ?? [];
   const original =
     result?.original ?? channels[0].subarray(startFrame, startFrame + length);
-  const summed = sum ? [{ samples: sum, color: '#222' }] : [];
+  const summed = sum ? [{ samples: sum, color: 'plot-neutral' }] : [];
   let peak = 0;
   for (const value of original) peak = Math.max(peak, Math.abs(value));
   // One shared ceiling, independent of which components are checked.
@@ -178,7 +178,7 @@ export default function Decomposition({
       </p>
       <p>Původní úsek a součet mají společné měřítko amplitudy.</p>
       <WavePlot
-        traces={[{ samples: original, color: '#222' }]}
+        traces={[{ samples: original, color: 'plot-neutral' }]}
         duration={plotDuration}
         label="Původní úsek nahrávky"
         scale={comparisonScale}
@@ -258,7 +258,7 @@ export default function Decomposition({
                           />{' '}
                           <span
                             aria-hidden="true"
-                            style={{ color: WAVE_COLORS[index] }}
+                            style={{ color: `var(--${WAVE_COLORS[index]})` }}
                           >
                             ●
                           </span>{' '}

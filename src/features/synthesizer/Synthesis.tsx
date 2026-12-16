@@ -142,17 +142,21 @@ export default function Synthesis({
       }),
       result: showEnvelope
         ? [
-            { samples: draw(beats.amplitude), color: '#222', lineWidth: 3 },
+            {
+              samples: draw(beats.amplitude),
+              color: 'plot-neutral',
+              lineWidth: 3,
+            },
             {
               samples: draw((time) => -beats.amplitude(time)),
-              color: '#222',
+              color: 'plot-neutral',
               lineWidth: 3,
             },
           ]
         : [
             {
               samples: draw(synthesis.signal),
-              color: '#222',
+              color: 'plot-neutral',
               lineWidth: 3,
               frequencyHz: maximum,
             },
@@ -274,14 +278,17 @@ export default function Synthesis({
         {showOverlay && (
           <ul className="wave-legend" aria-label="Legenda hlavního grafu">
             <li>
-              <span aria-hidden="true" style={{ color: plots.result[0].color }}>
+              <span
+                aria-hidden="true"
+                style={{ color: `var(--${plots.result[0].color})` }}
+              >
                 ●
               </span>{' '}
               {showEnvelope ? 'Obálka výsledného součtu' : 'Výsledný součet'}
             </li>
             {plots.traces.map(({ label, color }) => (
               <li key={label}>
-                <span aria-hidden="true" style={{ color }}>
+                <span aria-hidden="true" style={{ color: `var(--${color})` }}>
                   ●
                 </span>{' '}
                 {label}
@@ -330,7 +337,7 @@ export default function Synthesis({
       <div className="sine-controls">
         {components.map((component, index) => (
           <fieldset key={index}>
-            <legend style={{ color: WAVE_COLORS[index] }}>
+            <legend style={{ color: `var(--${WAVE_COLORS[index]})` }}>
               Sinusoida {String.fromCharCode(65 + index)}
             </legend>
             <label>

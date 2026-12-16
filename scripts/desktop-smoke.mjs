@@ -203,7 +203,10 @@ async function run(check) {
     }
 
     await waitFor(
-      () => evaluate(`document.querySelector('h1')?.textContent === 'SINE'`),
+      () =>
+        evaluate(
+          `document.querySelector('.brand span')?.textContent === 'SINE'`,
+        ),
       'SINE se nenačetlo bez dostupného proxy.',
     );
     await send('Network.overrideNetworkState', {
@@ -242,8 +245,29 @@ async function run(check) {
   }
 }
 
+async function chooseTheme(evaluate, theme) {
+  await evaluate("document.querySelector('#nav-settings').click()");
+  await evaluate(
+    `document.querySelector('input[name=appearance][value=${theme}]').click()`,
+  );
+  assert.equal(await evaluate('document.documentElement.dataset.theme'), theme);
+}
+
+async function openTool(evaluate, tool) {
+  if (
+    (await evaluate(
+      "document.querySelector('#nav-lab').getAttribute('aria-current')",
+    )) !== 'page'
+  ) {
+    await evaluate("document.querySelector('#nav-lab').click()");
+  }
+  await evaluate(
+    `document.getElementById(${JSON.stringify('tab-' + tool)}).click()`,
+  );
+}
+
 async function checkCharts(evaluate, panel, width) {
-  await evaluate(`document.querySelector('#tab-${panel}').click()`);
+  await openTool(evaluate, panel);
   await waitFor(
     () =>
       evaluate(`(() => {
@@ -257,25 +281,39 @@ async function checkCharts(evaluate, panel, width) {
     const panel = document.querySelector('#${panel}');
     const styles = getComputedStyle(document.documentElement);
     const canvases = [...panel.querySelectorAll('canvas')];
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const background = dark ? [16, 30, 45] : [248, 250, 252];
+    const luminance = (rgb) => rgb.reduce((sum, channel, index) => {
+      const value = channel / 255;
+      const linear = value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      return sum + linear * [0.2126, 0.7152, 0.0722][index];
+    }, 0);
+    const backgroundLum = luminance(background);
     return {
       width: document.documentElement.scrollWidth,
       page: styles.backgroundColor,
       scheme: styles.colorScheme,
+      dark,
       plots: canvases.every((canvas) => {
-        if (getComputedStyle(canvas).backgroundColor !== 'rgb(255, 255, 255)') return false;
+        if (getComputedStyle(canvas).backgroundColor !== 'rgb(' + background.join(', ') + ')') return false;
         const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
         for (let index = 0; index < data.length; index += 4) {
-          const brightness = 0.21 * data[index] + 0.72 * data[index + 1] + 0.07 * data[index + 2];
-          if (255 - (255 - brightness) * data[index + 3] / 255 < 150) return true;
+          if (data[index + 3] < 128) continue;
+          const alpha = data[index + 3] / 255;
+          const color = luminance(background.map((channel, i) => channel * (1 - alpha) + data[index + i] * alpha));
+          if ((Math.max(color, backgroundLum) + .05) / (Math.min(color, backgroundLum) + .05) >= 3) return true;
         }
         return false;
       }),
     };
   })()`);
-  assert.equal(view.page, 'rgb(255, 255, 255)');
-  assert.equal(view.scheme, 'light');
+  assert.equal(view.page, view.dark ? 'rgb(16, 28, 44)' : 'rgb(255, 255, 255)');
+  assert.equal(view.scheme, view.dark ? 'dark' : 'light');
   assert.ok(view.width <= width, `Panel ${panel} přetéká při ${width} px.`);
-  assert.ok(view.plots, `Panel ${panel} nezobrazuje čitelné křivky na bílé.`);
+  assert.ok(
+    view.plots,
+    `Panel ${panel} nezobrazuje dostatečně kontrastní data.`,
+  );
 }
 
 async function clickVisible(evaluate, label) {
@@ -285,6 +323,68 @@ async function clickVisible(evaluate, label) {
 
 try {
   await run(async (evaluate, send) => {
+    assert.equal(
+      await evaluate('document.documentElement.dataset.theme'),
+      'dark',
+    );
+    for (const width of [320, 640, 900, 1280, 1440, 1920]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: width === 640 ? 350 : 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      assert.ok(
+        await evaluate(`(() => {
+        const nav = [...document.querySelectorAll('.section-nav button')];
+        return document.documentElement.scrollWidth <= ${width} &&
+          nav.length === 4 && nav.every((button) => {
+            const rect = button.getBoundingClientRect();
+            return rect.width > 0 && rect.left >= 0 && rect.right <= ${width};
+          });
+      })()`),
+        `Navigace nebo Přehled přetéká při ${width} px.`,
+      );
+    }
+    await send('Emulation.setDeviceMetricsOverride', {
+      // Equivalent layout and device density to a 900px window at 150% zoom.
+      width: 600,
+      height: 400,
+      deviceScaleFactor: 1.5,
+      mobile: false,
+    });
+    assert.ok(
+      await evaluate(`window.devicePixelRatio === 1.5 &&
+        document.documentElement.scrollWidth <= 600 &&
+        [...document.querySelectorAll('.section-nav button, .overview button')].every((button) => {
+          const rect = button.getBoundingClientRect();
+          return rect.width > 0 && rect.left >= 0 && rect.right <= 600;
+        })`),
+      'Přehled při 150% zvětšení přetéká.',
+    );
+
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await evaluate("document.querySelector('#nav-overview').focus()");
+    const tab = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', ...tab });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...tab });
+    assert.equal(await evaluate('document.activeElement.id'), 'nav-learning');
+    const activate = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      text: ' ',
+      ...activate,
+    });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...activate });
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#nav-learning').getAttribute('aria-current')",
+      ),
+      'page',
+    );
+    await evaluate("document.querySelector('#nav-overview').click()");
+    await send('Emulation.setFocusEmulationEnabled', { enabled: false });
+
     await evaluate(`(() => {
       window.sineEducationLaunches = { audio: 0, microphone: 0 };
       navigator.mediaDevices.getUserMedia = async () => {
@@ -299,9 +399,9 @@ try {
     })()`);
     assert.equal(
       await evaluate(
-        "document.querySelector('#tab-physics').getAttribute('aria-selected')",
+        "document.querySelector('#nav-overview').getAttribute('aria-current')",
       ),
-      'true',
+      'page',
     );
     await clickVisible(evaluate, 'Výuka');
     const titles = await evaluate(
@@ -336,7 +436,7 @@ try {
           `document.getElementById(${JSON.stringify(id)}).click()`,
         );
         const tab = await evaluate(
-          "document.querySelector('header [aria-selected=true]').id",
+          "document.querySelector('.lab-tabs [aria-selected=true]').id",
         );
         seenTabs.add(tab);
         if (tab === 'tab-synthesis')
@@ -427,9 +527,9 @@ try {
   await run(async (evaluate, send) => {
     assert.equal(
       await evaluate(
-        "document.querySelector('[role=tab][aria-selected=true]').id",
+        "document.querySelector('#nav-overview').getAttribute('aria-current')",
       ),
-      'tab-physics',
+      'page',
     );
     for (const width of [320, 900]) {
       await send('Emulation.setDeviceMetricsOverride', {
@@ -660,11 +760,41 @@ try {
         );
       }
     }
-    await evaluate("document.querySelector('#tab-recorder').click()");
-    await evaluate("document.querySelector('#tab-physics').click()");
+    const pausedDark = await particles();
+    const beforeTheme = await physicsLayout();
+    await chooseTheme(evaluate, 'light');
+    assert.equal(
+      await evaluate(
+        "JSON.parse(localStorage.getItem('sine.preferences.v1')).theme",
+      ),
+      'light',
+    );
+    await openTool(evaluate, 'physics');
+    await waitFor(async () => {
+      const pixels = await physicsPixels();
+      return (
+        pixels.length === 3 &&
+        pixels.every(({ drawn }) => drawn) &&
+        (await particles()) !== pausedDark
+      );
+    }, 'Pozastavený Canvas nebyl překreslen ve světlém režimu.');
+    assert.deepEqual(await physicsLayout(), beforeTheme);
+    assert.ok(
+      await evaluate(
+        "Boolean([...document.querySelectorAll('#physics button')].find((button) => button.textContent === 'Spustit animaci'))",
+      ),
+    );
+    const pausedLight = await particles();
+    await evaluate(
+      'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+    );
+    assert.equal(await particles(), pausedLight);
+
+    await openTool(evaluate, 'recorder');
+    await openTool(evaluate, 'physics');
     await physicsButton('Obnovit výchozí nastavení');
     assert.ok(Math.abs((await physicsLayout()).extent - 5.145) < 1e-8);
-    await evaluate("document.querySelector('#tab-synthesis').click()");
+    await openTool(evaluate, 'synthesis');
     const chooseWave = (preset) =>
       evaluate(`(() => {
       const field = document.querySelector('#synthesis select');
@@ -758,7 +888,7 @@ try {
     );
     assert.equal(await evaluate('window.sineTeachingStarts'), 0);
     await evaluate('window.sineRestoreStart()');
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    await openTool(evaluate, 'recorder');
     assert.equal(
       await evaluate("document.querySelector('#physics').hidden"),
       true,
@@ -843,7 +973,7 @@ try {
       ),
       true,
     );
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    await openTool(evaluate, 'recorder');
     const probe = await evaluate(`(() => {
       const canvas = document.querySelector('.spectrum canvas');
       const bounds = canvas.getBoundingClientRect();
@@ -861,7 +991,7 @@ try {
     assert.match(probe.text, /Kurzor ≈ 20 Hz · FFT bin/);
     assert.ok(probe.guide);
 
-    await evaluate("document.querySelector('#tab-fourier').click()");
+    await openTool(evaluate, 'fourier');
     const from = await evaluate(`(() => {
       const selection = document.querySelector('.analysis-window');
       selection.focus();
@@ -877,10 +1007,10 @@ try {
         position: item.getAttribute('aria-valuenow'),
       };
     })()`);
-    assert.equal(selection.outline, 'rgb(21, 86, 154)');
+    assert.equal(selection.outline, 'rgb(23, 109, 122)');
     assert.ok(selection.width >= 2);
     assert.notEqual(selection.position, from);
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    await openTool(evaluate, 'recorder');
     const options = await evaluate(`(() => {
       const preset = document.querySelector('[aria-label="Předvolba ekvalizéru"]');
       const chart = document.querySelector('.spectrum-chart');
@@ -1042,7 +1172,7 @@ try {
       0,
     );
     assert.equal(await evaluate('window.sineStarts'), 1);
-    await evaluate("document.querySelector('#tab-fourier').click()");
+    await openTool(evaluate, 'fourier');
     assert.match(
       await evaluate(
         "document.querySelector('#recorder [role=status]').textContent",
@@ -1060,15 +1190,28 @@ try {
   });
 
   await run(async (evaluate, send) => {
+    assert.equal(
+      await evaluate('document.documentElement.dataset.theme'),
+      'light',
+    );
+    assert.equal(
+      await evaluate("document.querySelector('.overview progress').value"),
+      1,
+    );
+    assert.match(
+      await evaluate("document.querySelector('.overview-last').textContent"),
+      /Jak můžeme změnit zvuk/,
+    );
+    await chooseTheme(evaluate, 'dark');
     await waitFor(
       () => evaluate("Boolean(document.querySelector('#spectrum-title'))"),
       'Nahrávka po restartu chybí.',
     );
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    await openTool(evaluate, 'recorder');
     await evaluate(
       `localStorage.setItem('sine.desktop.smoke.unrelated', 'preserve')`,
     );
-    await evaluate("document.querySelector('#tab-physics').click()");
+    await openTool(evaluate, 'physics');
     await clickVisible(evaluate, 'Výuka');
     assert.equal(
       await evaluate(
@@ -1112,7 +1255,7 @@ try {
       await evaluate("Boolean(document.querySelector('#spectrum-title'))"),
       true,
     );
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    await openTool(evaluate, 'recorder');
     await installEqualizerPointer(evaluate);
     await evaluate(`(() => {
       const selector = document.querySelector('.spectrum select');

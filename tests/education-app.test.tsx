@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import { lessons } from '../src/features/education/lessonCatalog';
 import { PROGRESS_KEY } from '../src/features/education/learningProgress';
+import { PREFERENCES_KEY } from '../src/shell/theme';
 import { wavePresets } from '../src/features/education/wavePresets';
 
 let container: HTMLDivElement;
@@ -28,7 +29,8 @@ const storage = {
 };
 
 function button(label: string) {
-  const match = Array.from(container.querySelectorAll('button')).find(
+  const candidates = Array.from(container.querySelectorAll('button'));
+  const match = candidates.find(
     (candidate) =>
       !candidate.closest('[hidden]') && candidate.textContent?.trim() === label,
   );
@@ -82,9 +84,8 @@ afterEach(async () => {
 
 it('otevře všech osm lekcí a jejich experimenty bez spuštění zvuku nebo mikrofonu', async () => {
   expect(
-    container.querySelector('#tab-physics')?.getAttribute('aria-selected'),
-  ).toBe('true');
-  expect(button('Simulace').getAttribute('aria-pressed')).toBe('true');
+    container.querySelector('#nav-overview')?.getAttribute('aria-current'),
+  ).toBe('page');
   await click('Výuka');
   expect(container.querySelector('.education-lessons')?.children).toHaveLength(
     8,
@@ -204,6 +205,8 @@ it('při nedostupném úložišti umožní práci v paměti', async () => {
   vi.spyOn(persistence, 'setItem').mockImplementation(() => {
     throw new Error('denied');
   });
+  await act(async () => root.unmount());
+  await render();
   await click('Výuka');
   expect(
     container.querySelector('.education-module [role=status]')?.textContent,
@@ -213,8 +216,9 @@ it('při nedostupném úložišti umožní práci v paměti', async () => {
   await act(async () => option('b').click());
   await click('Potvrdit odpověď');
   await click('Další otázka');
+  await click('Laboratoř');
   await click('Skládání vln');
-  await click('Fyzika zvuku');
+  await click('Výuka');
   expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
     'Otázka 2 z 4',
   );
@@ -237,7 +241,7 @@ it('při nedostupném úložišti umožní práci v paměti', async () => {
 it('ukáže řešený příklad ekvalizace i bez nahrávky a zachová pokus i kvíz', async () => {
   await click('Výuka');
   await click('Jak můžeme změnit zvuk?');
-  const example = Array.from(container.querySelectorAll('h4')).find(
+  const example = Array.from(container.querySelectorAll('h3')).find(
     ({ textContent }) => textContent === 'Řešený příklad bez nahrávky',
   )?.parentElement;
   expect(example?.textContent).toContain('přibližně −6 dB');
@@ -262,6 +266,8 @@ it('při neúspěšném výmazu zachová pokrok, vysvětlí chybu a umožní res
   });
   stored.set(PROGRESS_KEY, savedProgress);
   stored.set('unrelated', 'zachovat');
+  await act(async () => root.unmount());
+  await render();
   await click('Výuka');
   expect(container.querySelector('progress')?.value).toBe(1);
 
@@ -291,4 +297,149 @@ it('při neúspěšném výmazu zachová pokrok, vysvětlí chybu a umožní res
   await click('Výuka');
   expect(container.querySelector('progress')?.value).toBe(0);
   expect(stored.has(PROGRESS_KEY)).toBe(false);
+});
+
+function chooseAppearance(value: 'dark' | 'light') {
+  return act(async () =>
+    container
+      .querySelector<HTMLInputElement>(
+        `input[name=appearance][value=${value}]`,
+      )!
+      .click(),
+  );
+}
+
+it('na Přehledu zpřístupní každou laboratoř přímo a první lekci bez autoplay', async () => {
+  for (const [index, id] of [
+    'physics',
+    'recorder',
+    'fourier',
+    'synthesis',
+  ].entries()) {
+    const direct = container.querySelectorAll<HTMLButtonElement>(
+      '.overview-tools button',
+    )[index];
+    await act(async () => direct.click());
+    expect(
+      container.querySelector(`#tab-${id}`)?.getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(
+      container.querySelector('#nav-lab')?.getAttribute('aria-current'),
+    ).toBe('page');
+    await click('Přehled');
+  }
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>('.overview .primary-action')!
+      .click(),
+  );
+  expect(container.querySelector('#education-lesson-title')?.textContent).toBe(
+    lessons[0].title,
+  );
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(AudioContext).not.toHaveBeenCalled();
+});
+
+it('obnoví skutečný pokrok na Přehledu a přepne vzhled bez ztráty rozehraného kvízu', async () => {
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  await click('Výuka');
+  await click(lessons[0].title);
+  await click('Spustit kvíz');
+  await act(async () => option('b').click());
+  await click('Potvrdit odpověď');
+  await click('Další otázka');
+  const before = stored.get(PROGRESS_KEY);
+  await click('Nastavení');
+  await chooseAppearance('light');
+  expect(document.documentElement.dataset.theme).toBe('light');
+  expect(JSON.parse(stored.get(PREFERENCES_KEY)!)).toEqual({
+    version: 1,
+    theme: 'light',
+  });
+  expect(stored.get(PROGRESS_KEY)).toBe(before);
+  expect(storage.remove).not.toHaveBeenCalled();
+  await click('Přehled');
+  expect(container.querySelector('.overview-last')?.textContent).toContain(
+    lessons[0].title,
+  );
+  expect(
+    container.querySelector<HTMLProgressElement>('.overview progress')?.value,
+  ).toBe(0);
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>('.overview .primary-action')!
+      .click(),
+  );
+  expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
+    'Otázka 2 z 4',
+  );
+
+  await act(async () => root.unmount());
+  await render();
+  expect(document.documentElement.dataset.theme).toBe('light');
+  await click('Nastavení');
+  await chooseAppearance('dark');
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(JSON.parse(stored.get(PREFERENCES_KEY)!)).toEqual({
+    version: 1,
+    theme: 'dark',
+  });
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(AudioContext).not.toHaveBeenCalled();
+});
+
+it('neplatný vzhled nahradí tmavým a bez úložiště umožní změnu pro běžící relaci', async () => {
+  for (const preference of [
+    { version: 1, theme: 'auto' },
+    { version: 8, theme: 'light' },
+  ]) {
+    stored.set(PREFERENCES_KEY, JSON.stringify(preference));
+    await act(async () => root.unmount());
+    await render();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+  }
+
+  vi.spyOn(persistence, 'getItem').mockImplementation(() => {
+    throw new Error('denied');
+  });
+  vi.spyOn(persistence, 'setItem').mockImplementation(() => {
+    throw new Error('denied');
+  });
+  await act(async () => root.unmount());
+  await render();
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  await click('Nastavení');
+  await chooseAppearance('light');
+  expect(document.documentElement.dataset.theme).toBe('light');
+  expect(
+    container.querySelector('.settings [role=status]')?.textContent,
+  ).toContain('pro tuto relaci');
+});
+
+it('po dokončení všech lekcí nabídne opakování a zachová přímý vstup do laboratoře', async () => {
+  stored.set(
+    PROGRESS_KEY,
+    JSON.stringify({
+      version: 1,
+      lastLesson: lessons[7].id,
+      lessons: Object.fromEntries(
+        lessons.map(({ id }) => [id, { lastScore: 4, bestScore: 4 }]),
+      ),
+    }),
+  );
+  await act(async () => root.unmount());
+  await render();
+  expect(
+    container.querySelector<HTMLProgressElement>('.overview progress')?.value,
+  ).toBe(8);
+  expect(
+    container.querySelector('.overview .primary-action')?.textContent,
+  ).toContain('Zopakovat lekce');
+  expect(container.querySelectorAll('.overview-tools button')).toHaveLength(4);
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>('.overview .primary-action')!
+      .click(),
+  );
+  expect(container.querySelectorAll('.education-lessons li')).toHaveLength(8);
 });

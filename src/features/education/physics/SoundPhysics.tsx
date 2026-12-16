@@ -1,3 +1,4 @@
+import { chartPalette, useTheme } from '../../../shell/theme';
 import WavelengthComparison from './WavelengthComparison';
 import LearningNote from '../LearningNote';
 import { useEffect, useRef, useState } from 'react';
@@ -28,6 +29,7 @@ const initial = {
 const number = new Intl.NumberFormat('cs-CZ', { maximumSignificantDigits: 4 });
 
 export default function SoundPhysics({ active }: { active: boolean }) {
+  const theme = useTheme();
   const [settings, setSettings] = useState(initial);
   const [running, setRunning] = useState(
     () => !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
@@ -84,6 +86,7 @@ export default function SoundPhysics({ active }: { active: boolean }) {
     const timePlot = timeCanvas.current;
     if (!active || !particles) return;
 
+    const ink = chartPalette();
     const wave = createWave(medium, frequency, amplitude);
     const points =
       extent === null ? [] : representativePoints(particleColumns, extent);
@@ -93,10 +96,11 @@ export default function SoundPhysics({ active }: { active: boolean }) {
     const draw = () => {
       if (particles.clientWidth !== canvasWidth) return;
       const time = phase.current * wave.period;
-      drawParticles(particles, wave, points, probe, time, highlight);
+      drawParticles(particles, wave, points, probe, time, highlight, ink);
       if (space && extent !== null)
         drawSignal(
           space,
+          ink,
           (ratio) => sampleWave(wave, ratio * extent, time)!.compression,
           extent,
           probe / extent,
@@ -107,6 +111,7 @@ export default function SoundPhysics({ active }: { active: boolean }) {
         const windowSeconds = 3 * wave.period;
         drawSignal(
           timePlot,
+          ink,
           (ratio) =>
             sampleWave(wave, probe, time + (ratio - 1) * windowSeconds)!
               .compression,
@@ -159,6 +164,7 @@ export default function SoundPhysics({ active }: { active: boolean }) {
     };
   }, [
     active,
+    theme,
     medium,
     frequency,
     amplitude,

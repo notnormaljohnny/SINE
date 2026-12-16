@@ -1,3 +1,4 @@
+import { chartPalette, useTheme } from '../../shell/theme';
 import LearningNote from '../education/LearningNote';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PlaybackPosition } from '../../audio/playback';
@@ -65,6 +66,7 @@ export default function Spectrum({
   onEqualizer: (settings: EqSettings, preset: number | null) => void;
   taps?: EqualizerTaps;
 }) {
+  const theme = useTheme();
   const { channels, sampleRate } = pcm;
   const analyzer = useMemo(
     () => createSpectrumAnalyzer(channels[0], sampleRate),
@@ -141,6 +143,14 @@ export default function Spectrum({
     )
       return;
 
+    const ink = chartPalette();
+    const gridColor = ink('plot-grid');
+    const axisColor = ink('plot-axis');
+    const originalColor = ink('data-1');
+    const filteredColor = ink(FILTERED_TRACE);
+    const responseColor = ink(EQ_TRACE);
+    const spectrumFill = ink('plot-fill');
+    const warning = ink('warning');
     const { binWidth } = analyzer;
     const xRatios = Float64Array.from(
       { length: Math.max(0, lastBin - firstBin + 1) },
@@ -182,7 +192,7 @@ export default function Spectrum({
       if (canvas.height !== height) canvas.height = height;
       context.clearRect(0, 0, width, height);
       context.lineWidth = ratio;
-      context.strokeStyle = '#d5d5d5';
+      context.strokeStyle = gridColor;
       context.beginPath();
       for (const level of levelsDb) {
         const y = Math.max(
@@ -201,9 +211,9 @@ export default function Spectrum({
 
       if (!xRatios.length) return;
       const { equalizer, spectrum, characteristic } = display.current;
-      if (spectrum === 'original') trace(levels, '#222', true);
+      if (spectrum === 'original') trace(levels, originalColor, true);
       if (spectrum === 'filtered' && filteredLevels)
-        trace(filteredLevels, FILTERED_TRACE, false);
+        trace(filteredLevels, filteredColor, false);
 
       const showResponse = equalizer.enabled && characteristic;
       if (showResponse) {
@@ -219,12 +229,12 @@ export default function Spectrum({
           curveSettings = equalizer;
         }
         context.beginPath();
-        context.strokeStyle = '#aaa';
+        context.strokeStyle = axisColor;
         context.moveTo(0, gainRatio(0) * height);
         context.lineTo(width, gainRatio(0) * height);
         context.stroke();
         context.beginPath();
-        context.strokeStyle = EQ_TRACE;
+        context.strokeStyle = responseColor;
         context.lineWidth = 2 * ratio;
         for (let i = 0; i < response.length; i++) {
           const x = (width * i) / (response.length - 1);
@@ -236,7 +246,7 @@ export default function Spectrum({
         // beyond that boundary without flattening the actual curve.
         context.stroke();
         if (responseOutside) {
-          context.fillStyle = EQ_TRACE;
+          context.fillStyle = responseColor;
           const step = 7 * ratio;
           for (let x = 0; x < width; x += step) {
             const index = (x / width) * (response.length - 1);
@@ -298,12 +308,12 @@ export default function Spectrum({
           context.lineTo(lastX, baseline);
           context.lineTo(0, baseline);
           context.closePath();
-          context.fillStyle = 'rgba(0, 0, 0, 0.10)';
+          context.fillStyle = spectrumFill;
           context.fill();
         }
 
         // Values clipped by the vertical viewport are marked above the curve.
-        context.fillStyle = '#7f4300';
+        context.fillStyle = warning;
         for (let index = 0; index < xRatios.length; index++) {
           if (levels[firstBin + index] <= 1) continue;
           const x = Math.max(0, Math.min(width - 1, xRatios[index] * width));
@@ -600,6 +610,7 @@ export default function Spectrum({
     position,
     sampleRate,
     ticks,
+    theme,
   ]);
 
   return (
@@ -738,7 +749,9 @@ export default function Spectrum({
                       )
                     }
                   />{' '}
-                  <span style={{ color: FILTERED_TRACE }}>Upravený zvuk</span>
+                  <span style={{ color: `var(--${FILTERED_TRACE})` }}>
+                    Upravený zvuk
+                  </span>
                 </label>
               </li>
               <li>
@@ -750,7 +763,9 @@ export default function Spectrum({
                       showCharacteristic(event.currentTarget.checked)
                     }
                   />{' '}
-                  <span style={{ color: EQ_TRACE }}>Účinek ekvalizéru</span>
+                  <span style={{ color: `var(--${EQ_TRACE})` }}>
+                    Účinek ekvalizéru
+                  </span>
                 </label>
               </li>
             </ul>

@@ -34,9 +34,6 @@ export function particleRadii(spacingPixels: number) {
   };
 }
 
-const pressure = '#075a9c';
-const probeColor = '#176653';
-const tracked = '#8b4800';
 const metric = new Intl.NumberFormat('cs-CZ', { maximumSignificantDigits: 3 });
 
 function prepare(canvas: HTMLCanvasElement) {
@@ -95,21 +92,26 @@ export function drawParticles(
   probe: number,
   time: number,
   highlight: boolean,
+  ink: (token: string) => string,
 ) {
   const plot = prepare(canvas);
   if (!plot) return;
   const { context, left, right, height } = plot;
   const axis = height - 19;
+  const probeColor = ink('data-3');
+  const axisColor = ink('plot-axis');
+  const tracked = ink('data-4');
+  const particle = ink('plot-text');
   const membrane =
     left - 12 + 6 * wave.amplitude * Math.sin(TAU * wave.hz * time);
-  context.fillStyle = '#343434';
+  context.fillStyle = ink('plot-neutral');
   context.fillRect(left - 24, 35, 9, height - 75);
   context.fillRect(membrane, 26, 4, height - 57);
   if (wave.extent === null) return;
   const scale = (right - left) / wave.extent;
-  line(context, '#777', left, axis, right, axis);
-  line(context, '#777', right, axis, right - 6, axis - 4);
-  line(context, '#777', right, axis, right - 6, axis + 4);
+  line(context, axisColor, left, axis, right, axis);
+  line(context, axisColor, right, axis, right - 6, axis - 4);
+  line(context, axisColor, right, axis, right - 6, axis + 4);
   const marker = left + probe * scale;
   line(context, probeColor, marker, 12, marker, axis);
   dot(context, probeColor, marker, 12, 4);
@@ -126,11 +128,11 @@ export function drawParticles(
       const y = 33 + (row * (height - 72)) / 2;
       if (follow) {
         const equilibrium = left + x * scale;
-        line(context, '#c3a887', equilibrium, y - 5, equilibrium, y + 5);
+        line(context, axisColor, equilibrium, y - 5, equilibrium, y + 5);
       }
       dot(
         context,
-        follow ? tracked : '#505862',
+        follow ? tracked : particle,
         left + (x + sampled.displacement) * scale,
         y,
         follow ? radii.tracked : radii.regular,
@@ -141,6 +143,7 @@ export function drawParticles(
 
 export function drawSignal(
   canvas: HTMLCanvasElement,
+  ink: (token: string) => string,
   valueAt: (ratio: number) => number,
   domain: number,
   marker: number,
@@ -150,6 +153,10 @@ export function drawSignal(
   const plot = prepare(canvas);
   if (!plot) return;
   const { context, left, right, height } = plot;
+  const axisColor = ink('plot-axis');
+  const gridColor = ink('plot-grid');
+  const text = ink('plot-text');
+  const probeColor = ink('data-3');
   const top = 24;
   const bottom = height - 23;
   const yAt = (value: number) => top + ((1 - value) * (bottom - top)) / 2;
@@ -159,8 +166,8 @@ export function drawSignal(
   context.textBaseline = 'middle';
   for (const amplitude of [1, 0, -1]) {
     const y = yAt(amplitude);
-    line(context, amplitude === 0 ? '#aaa' : '#e1e1e1', left, y, right, y);
-    context.fillStyle = '#444';
+    line(context, amplitude === 0 ? axisColor : gridColor, left, y, right, y);
+    context.fillStyle = text;
     context.fillText(amplitude > 0 ? '+1' : String(amplitude), left - 6, y);
   }
 
@@ -168,10 +175,10 @@ export function drawSignal(
   context.textBaseline = 'top';
   for (const ratio of ticks) {
     const x = left + ratio * width;
-    line(context, '#e1e1e1', x, top, x, bottom);
+    line(context, gridColor, x, top, x, bottom);
     const value = timeline ? (ratio - 1) * domain : ratio * domain;
     context.textAlign = ratio === 1 ? 'right' : ratio === 0 ? 'left' : 'center';
-    context.fillStyle = '#444';
+    context.fillStyle = text;
     context.fillText(
       metric.format(value) + (ratio === 1 ? (timeline ? ' ms' : ' m') : ''),
       x,
@@ -181,14 +188,14 @@ export function drawSignal(
 
   if (wavelength !== undefined && wavelength <= domain) {
     const end = left + (wavelength / domain) * width;
-    line(context, '#666', left, 16, end, 16);
-    line(context, '#666', left, 13, left, 19);
-    line(context, '#666', end, 13, end, 19);
+    line(context, axisColor, left, 16, end, 16);
+    line(context, axisColor, left, 13, left, 19);
+    line(context, axisColor, end, 13, end, 19);
     context.textAlign = 'center';
     context.fillText('λ', (left + end) / 2, 0);
   }
 
-  context.strokeStyle = pressure;
+  context.strokeStyle = ink('data-1');
   context.lineWidth = 2;
   context.beginPath();
   const segments = Math.ceil(width);

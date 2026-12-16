@@ -63,11 +63,11 @@ V živém režimu dva AnalyserNode poskytují časová okna před filtry a na ko
 
 Limit nahrávky se zvýšil na deset sekund. IndexedDB dál používá stejnou položku se vzorky a vzorkovací frekvencí. Stávající kratší nahrávky nepotřebují migraci.
 
-Společné CSS ponechává rozložení záložek a ovládacích prvků, osy grafů, překryvy pro kurzory a výběr úseku a viditelné zaměření klávesnicí. Grafy používají bílé pozadí a světlé pomocné čáry, barevné křivky rozlišují data.
+Společné CSS ponechává rozložení záložek a ovládacích prvků, osy grafů, překryvy pro kurzory a výběr úseku a viditelné zaměření klávesnicí. Obě palety používají sémantické tokeny pro plochu, mřížku, osy i datové řady. React kontext vyvolá překreslení Canvasů při změně motivu.
 
 ## Fyzika zvuku v 0.8.0
 
-Výchozí záložka používá modul `features/education/physics`. `waveModel.ts` počítá periodu, vlnovou délku, rozlišení výřezu a harmonickou vlnu nezávisle na Reactu. `SoundPhysics.tsx` drží parametry i společnou fázi zdroje. Jediná smyčka `requestAnimationFrame` kreslí z jednoho okamžiku do tří Canvasů pomocí `drawWave.ts`. Po opuštění záložky nebo skrytí dokumentu se smyčka zastaví. Pokračuje ze zachované fáze. ResizeObserver upravuje rozlišení plátna podle rozměrů a hustoty pixelů.
+Laboratorní simulace používá modul `features/education/physics`. `waveModel.ts` počítá periodu, vlnovou délku, rozlišení výřezu a harmonickou vlnu nezávisle na Reactu. `SoundPhysics.tsx` drží parametry i společnou fázi zdroje. Jediná smyčka `requestAnimationFrame` kreslí z jednoho okamžiku do tří Canvasů pomocí `drawWave.ts`. Po opuštění záložky nebo skrytí dokumentu se smyčka zastaví. Pokračuje ze zachované fáze. ResizeObserver upravuje rozlišení plátna podle rozměrů a hustoty pixelů.
 
 ### Fyzikální model a jednotky
 
@@ -101,3 +101,9 @@ Graf používá matematický součet bez úpravy pro poslech. PCM vychází ze s
 `lessonCatalog.ts` obsahuje české lekce, pokyny k pokusům, očekávaná pozorování, otázky a stabilní identifikátory. Cíl pokusu je typovaný odkaz do existujícího nástroje. `App.tsx` drží místo návratu a při návratu obnoví zaměření tlačítka. Přechod může přednastavit syntézu. Nahrávání i poslech vyžadují vlastní uživatelskou akci. Simulace se při otevření výuky pozastaví.
 
 `LessonQuiz.tsx` potvrzuje jednu odpověď najednou a vysvětluje výsledek. `learningProgress.ts` ukládá jen stav lekcí pod verzovaným klíčem `sine.education.progress.v1` v localStorage. Stav nahrávky nadále patří do IndexedDB. Při nepřístupném úložišti zůstává pokrok dostupný v paměti běžící aplikace. Podrobnosti a ověřené odborné zdroje uvádí [dokumentace výuky](EDUCATION.md).
+
+## Aplikační shell v 0.9.0
+
+`App.tsx` drží aktivní sekci, vybraný nástroj a jedinou instanci výukového stavu pro Přehled i Výuku. Nástroje si ponechávají stav při skrytí. Přechod z laboratoře ukončí náhled a pozastaví přehrávání. Výukový pokus může načíst předvolbu a vrátit zaměření do lekce.
+
+`shell/theme.ts` ukládá motiv pod `sine.preferences.v1` a před vykreslením nastavuje motiv kořene dokumentu. Existující `sine.education.progress.v1`, databáze `sine` v IndexedDB, desktopový profil a protokol `app://sine` používají stejné identifikátory. Vizuální pravidla uvádí [SINE Resonance](DESIGN.md).

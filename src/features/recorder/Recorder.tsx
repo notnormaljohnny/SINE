@@ -94,7 +94,16 @@ export default function Recorder({
           kalibrované měření.
         </p>
       </LearningNote>
-      <p role="status">{statusText[state.status]}</p>
+      <p
+        role="status"
+        className={
+          state.status === 'recording'
+            ? 'recorder-status--recording'
+            : undefined
+        }
+      >
+        {statusText[state.status]}
+      </p>
       {state.status === 'error' && (
         <p className="recorder-error" role="alert">
           {state.message}

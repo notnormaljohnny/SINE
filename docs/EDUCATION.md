@@ -1,6 +1,6 @@
-# Výuka ve verzi 0.8.0
+# Výuka
 
-V záložce **Fyzika zvuku** přepni ze **Simulace** na **Výuku**. Každá z osmi lekcí obsahuje úvodní situaci, vysvětlení, pokus, rozbor očekávaného pozorování, shrnutí a čtyři otázky. Pokusy otevírají nástroje, které už v aplikaci existují. Tlačítko **Zpět k lekci** tě vrátí ke stejnému pokusu. Výběr předvolby při otevření pokusu může nahradit nastavení ve Skládání vln. Mikrofon a poslech se ovládají samostatně.
+V hlavní navigaci otevři **Výuku**. Každá z osmi lekcí obsahuje úvodní situaci, vysvětlení, pokus, rozbor očekávaného pozorování, shrnutí a čtyři otázky. Pokusy otevírají nástroje, které už v aplikaci existují. Tlačítko **Zpět k lekci** tě vrátí ke stejnému pokusu. Výběr předvolby při otevření pokusu může nahradit nastavení ve Skládání vln. Mikrofon a poslech se ovládají samostatně.
 
 | Lekce                               | Pokus a ověřené podklady                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -27,7 +27,7 @@ Na zařízení se ukládá identifikátor poslední otevřené lekce, stav rozeh
 
 ## Ruční ověření
 
-1. Spusť zabalenou aplikaci s odpojenou sítí. Otevři **Fyzika zvuku → Výuka**, projdi seznam osmi lekcí a v první otevři simulaci. Porovnej nenulovou amplitudu s nulou a vrať se tlačítkem **Zpět k lekci**.
+1. Spusť zabalenou aplikaci s odpojenou sítí. Otevři **Výuku**, projdi seznam osmi lekcí a v první otevři simulaci. Porovnej nenulovou amplitudu s nulou a vrať se tlačítkem **Zpět k lekci**.
 2. V lekci o interferenci otevři rázy. Zkontroluj obálku a poslech spusť ručně. Zkus také ručně přepnout hlavní záložku a vrátit se k výuce. V lekci o digitálním zvuku zkus samohlásku a tlesknutí nebo použij náhradní pokus při odmítnutí mikrofonu.
 3. Ve výuce potvrď správnou i chybnou odpověď a ověř vysvětlení. Po čtyřech otázkách porovnej výsledek s přehledem. Otevři další lekci, začni kvíz, ukonči aplikaci a po spuštění použij možnost pokračovat.
 4. Reset nejprve zruš, potom potvrď. Ověř vynulování výuky a otevři v rekordéru původní uloženou nahrávku. V úzkém okně zkus výuku projít také klávesnicí, včetně výběru rádia a návratu z pokusu.

@@ -5,7 +5,8 @@ import App from '../src/App';
 
 test('zobrazuje verzi a funkční navigaci k nahrávání', () => {
   const page = renderToStaticMarkup(<App />);
-  expect(page).toContain('<h1>SINE</h1>');
+  expect(page).toContain('id="overview-title" tabindex="-1">Přehled</h1>');
+  expect(page).toContain('<span>SINE</span>');
   expect(page).toContain(`Vývojová verze ${version}`);
   expect(page).toContain('aria-controls="physics"');
   expect(page).toContain('aria-controls="recorder"');
