@@ -342,13 +342,18 @@ try {
     })()`);
     const fixedExtent = (await physicsLayout()).extent;
     assert.ok(Math.abs(Number(fixedExtent) - 5.145) < 1e-8);
-    const canvasSizes = () =>
-      evaluate(`Array.from(
-      document.querySelectorAll('#physics canvas'),
-      ({ clientWidth, clientHeight, width, height }) => ({
-        css: [clientWidth, clientHeight], backing: [width, height],
-      }),
-    )`);
+    const measurePhysics = () =>
+      evaluate(`({
+      viewport: window.innerWidth,
+      ratio: window.devicePixelRatio,
+      canvases: Array.from(
+        document.querySelectorAll('#physics canvas'),
+        ({ clientWidth, clientHeight, width, height }) => ({
+          css: [clientWidth, clientHeight], backing: [width, height],
+        }),
+      ),
+    })`);
+    let previousWidth = Infinity;
     for (const windowWidth of [900, 540, 320, 280]) {
       await send('Emulation.setDeviceMetricsOverride', {
         width: windowWidth,
@@ -356,41 +361,65 @@ try {
         deviceScaleFactor: 2,
         mobile: false,
       });
-      // Wait until the renderer has resized the canvases themselves.
-      await waitFor(async () => {
-        const sizes = await canvasSizes();
-        return (
-          sizes.length === 3 &&
-          sizes.every(
-            ({ css, backing }) =>
-              css[0] === windowWidth - 32 &&
-              backing[0] === css[0] * 2 &&
-              backing[1] === css[1] * 2,
-          )
+      // Window chrome and scrollbars can reduce the available width.
+      let measurement;
+      try {
+        await waitFor(async () => {
+          measurement = await measurePhysics();
+          const { viewport, ratio, canvases } = measurement;
+          return (
+            canvases.length === 3 &&
+            canvases.every(
+              ({ css, backing }) =>
+                css[0] > 0 &&
+                css[0] < previousWidth &&
+                css[0] <= viewport &&
+                Math.abs(backing[0] - css[0] * ratio) <= 1 &&
+                Math.abs(backing[1] - css[1] * ratio) <= 1,
+            )
+          );
+        }, 'Fyzika zvuku neupravila rozměry Canvasu.');
+      } catch (error) {
+        throw new Error(
+          `${error.message} Okno ${windowWidth} px: ${JSON.stringify(measurement)}`,
+          { cause: error },
         );
-      }, 'Fyzika zvuku neupravila rozměry Canvasu.');
+      }
       console.log(
-        `Canvas fyziky při okně ${windowWidth} px: ${JSON.stringify(await canvasSizes())}`,
+        `Canvas fyziky při požadované šířce ${windowWidth} px: ${JSON.stringify(measurement)}`,
       );
-      for (const [frequency, count] of [
-        [20, 60],
-        [100, 60],
-        [200, 60],
-        [300, 60],
+      const canvasWidth = measurement.canvases[0].css[0];
+      if (windowWidth >= 540) {
+        assert.ok(
+          canvasWidth >= 287,
+          'Běžná šířka musí stačit k vykreslení 500 Hz.',
+        );
+      }
+      if (windowWidth === 280) {
+        assert.ok(
+          canvasWidth < 287,
+          'Úzké plátno musí prověřit ochranný limit částic.',
+        );
+      }
+      previousWidth = canvasWidth;
+      const capacity = Math.floor((canvasWidth - 62) / 3);
+      for (const [frequency, minimum] of [
+        [20, 3],
+        [100, 15],
+        [200, 30],
+        [300, 45],
         [400, 60],
         [500, 75],
       ]) {
-        const visible = windowWidth !== 280 || frequency < 500;
+        const expected =
+          minimum <= capacity ? Math.min(capacity, Math.max(60, minimum)) : 0;
         await setWaveFrequency(frequency);
         assert.deepEqual(await physicsLayout(), {
-          particles: visible,
+          particles: expected > 0,
           plots: 3,
           extent: fixedExtent,
         });
-        assert.equal(
-          await evaluate('window.sinePhysicsColumns'),
-          visible ? count : 0,
-        );
+        assert.equal(await evaluate('window.sinePhysicsColumns'), expected);
       }
     }
     await physicsButton('Vrátit automatické měřítko');
