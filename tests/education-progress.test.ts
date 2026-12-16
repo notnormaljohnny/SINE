@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { lessons } from '../src/features/education/lessonCatalog';
+import {
+  courseGroups,
+  firstLessonId,
+  firstSteps,
+} from '../src/features/education/course/firstLesson';
 import { wavePresets } from '../src/features/education/wavePresets';
 import {
   confirmAnswer,
@@ -23,13 +28,24 @@ describe('katalog a lokální pokrok ve výuce', () => {
       'fourier-analysis',
       'sound-equalization',
     ]);
+    expect(courseGroups.map(({ ids }) => ids.length)).toEqual([3, 2, 3]);
+    expect(courseGroups.flatMap(({ ids }) => [...ids])).toEqual(
+      lessons.map(({ id }) => id),
+    );
+    expect(new Set(firstSteps.map(({ id }) => id)).size).toBe(8);
+    expect(
+      firstSteps.filter(
+        ({ content }) => content.kind === 'wave' || content.kind === 'string',
+      ),
+    ).toHaveLength(6);
     const ids = lessons.flatMap(({ quiz }) => quiz.map(({ id }) => id));
     expect(ids).toHaveLength(32);
     expect(new Set(ids).size).toBe(32);
     const usedPresets = new Set<string>();
     for (const lesson of lessons) {
       expect(lesson.quiz).toHaveLength(4);
-      expect(lesson.experiments.length).toBeGreaterThan(0);
+      if (lesson.id !== firstLessonId)
+        expect(lesson.experiments.length).toBeGreaterThan(0);
       expect(
         lesson.sections.every(({ paragraphs }) => paragraphs.length > 0),
       ).toBe(true);

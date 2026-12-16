@@ -1,6 +1,33 @@
 # Výuka
 
-V hlavní navigaci otevři **Výuku**. Každá z osmi lekcí obsahuje úvodní situaci, vysvětlení, pokus, rozbor očekávaného pozorování, shrnutí a čtyři otázky. Pokusy otevírají nástroje, které už v aplikaci existují. Tlačítko **Zpět k lekci** tě vrátí ke stejnému pokusu. Výběr předvolby při otevření pokusu může nahradit nastavení ve Skládání vln. Mikrofon a poslech se ovládají samostatně.
+V hlavní navigaci otevři **Výuku**. Výuková cesta rozděluje osm přístupných lekcí na **Základy zvuku** (1–3), **Skládání zvukových vln** (4–5) a **Digitální zvuk** (6–8). Pořadí pomáhá začátečníkovi od pozorování zdroje k měření a analýze. **Přehled** nabízí první krok, pokračování ve skutečně rozehrané lekci nebo opakování. Lekce 2–8 zatím používají původní výklad a pokusy s tlačítkem **Zpět k lekci**.
+
+## Co je vlastně zvuk?
+
+V první lekci student střídá pozorování, změnu parametru a ověření výsledku přímo na stejné stránce. Každý krok má jeden hlavní cíl.
+
+| Krok                                | Pozorování nebo ověření                                                                                                           |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Kde se bere zvuk?                | Vlastní ilustrace upevněné struny znázorňuje zdroj poruchy ve vzduchu.                                                            |
+| 2. Co je kmitání?                   | Pomalá idealizovaná struna se pohybuje kolem rovnováhy. Student ji spustí, zastaví nebo projde cyklus ručně.                      |
+| 3. Rovnovážná poloha a výchylka     | Porovná kladnou, zápornou a nulovou výchylku. Nastaví bod do rovnováhy při nenulové amplitudě.                                    |
+| 4. Jak daleko až kmit dosáhne?      | Zvětší krajní výchylky a potom je vynuluje změnou relativní amplitudy.                                                            |
+| 5. Od kmitání ke zvuku              | Sleduje membránu, částice vzduchu a zhuštění i zředění na prostorovém grafu.                                                      |
+| 6. Částice kmitá, porucha postupuje | Porovná jednu sledovanou částici s postupujícím zhuštěním.                                                                        |
+| 7. Co se stane bez vzduchu?         | Zaznamená předpověď, přepne ze vzduchu do vakua a ověří, že membrána zůstává zdrojem pohybu, zatímco porucha se bez látky nešíří. |
+| 8. Co už o zvuku víš                | Shrne rozdíl mezi výchylkou, amplitudou a šířením. Čtyři původní otázky nabídnou vysvětlení i opakování.                          |
+
+Struna je nový idealizovaný základní mód s pevnými konci a normalizovanou výchylkou. Nezahrnuje tlumení, vyšší módy ani skutečný přenos zvuku ze struny. Podélný pokus bere stejný výpočet a Canvas vykreslování jako laboratoř. Používá ustálenou harmonickou vlnu o 200 Hz, nikoli náběh poruchy při zapnutí. Částice jsou reprezentativní vzorky. Model pohyb zveličuje a animaci zpomaluje. [OpenStax – stojaté vlny na struně](https://openstax.org/books/university-physics-volume-1/pages/16-6-standing-waves-and-resonance) · [OpenStax – zvukové vlny](https://openstax.org/books/university-physics-volume-1/pages/17-1-sound-waves)
+
+Úkol s rovnováhou ověřuje absolutní výchylku do 0,005 normalizovaného rozsahu při nenulové amplitudě. Úkol s amplitudou vyžaduje nejprve zvětšení nad výchozích 45 % a potom hodnotu 0 %. Úkol s vakuem ověřuje skutečnou nepřítomnost hodnoty vlny ve zvoleném prostředí. Chybná předpověď má vlastní vysvětlení. Praktické kroky lze přeskočit a znovu navštívit.
+
+## Přidání další krokové lekce
+
+Katalog kroků v `course/firstLesson.ts` používá stabilní ID a typ obsahu. `InteractiveLesson` řídí krok a používá existující `LessonQuiz`. `Experiments` vlastní stav ovladačů, `tasks` kontroluje skutečný model a `stepProgress` validuje uložená data. Další lekce má přidat svůj katalog vedle prvního, znovu použít vyhovující typ kroku a zaregistrovat vykreslení a validaci jejích ID. Používej schválené fyzikální nebo audio jádro a model úkolu testuj nezávisle na rozhraní.
+
+Aktivní pokus má nejvýše jednu animační smyčku. Při změně kroku se komponenta odpojí a smyčka skončí. Při přechodu do Nastavení se animace zastaví a stav aktuálního kroku zůstane v paměti. Při návratu ke staršímu kroku se model otevře ve výchozí poloze. Ověřené úkoly a předpověď zůstanou uložené. V první lekci se neaktivuje mikrofon ani audio engine.
+
+## Odborné podklady všech lekcí
 
 | Lekce                               | Pokus a ověřené podklady                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -23,11 +50,13 @@ Simulace představuje jednu podélnou harmonickou vlnu v homogenním prostředí
 
 ## Pokrok a soukromí
 
+Klíč `sine.education.progress.v1` zůstává ve verzi 1. První lekce má nepovinnou položku `steps` s ID právě zobrazeného kroku, potvrzenými kroky, splněnými úkoly, předpovědí a příznakem otevřeného kvízu. Starší data se načítají přímo. Historické dokončení zůstává platné a žádný nový úkol se nepřipíše. Rozehraný starší kvíz se otevře v osmém kroku na původní otázce. Neplatné ID a neplatné hodnoty se zahodí. Načtení samo nic nezapisuje. Při selhání zápisu zůstává uložená verze a změny fungují v paměti.
+
 Na zařízení se ukládá identifikátor poslední otevřené lekce, stav rozehrané otázky, potvrzené odpovědi a poslední i nejlepší skóre dokončených pokusů. Lekce se označí jako dokončená po zobrazení výsledku bez ohledu na skóre. Nový pokus ponechá předchozí skóre až do nového výsledku. Poškozená data se načítají jen v bezpečně použitelném rozsahu. Pokrok má vlastní klíč `sine.education.progress.v1`. Potvrzený reset smaže tento klíč a zachovává nahrávku v IndexedDB. Nepřístupné úložiště oznámí aplikace ve výuce a použije dočasný pokrok v paměti.
 
 ## Ruční ověření
 
-1. Spusť zabalenou aplikaci s odpojenou sítí. Otevři **Výuku**, projdi seznam osmi lekcí a v první otevři simulaci. Porovnej nenulovou amplitudu s nulou a vrať se tlačítkem **Zpět k lekci**.
+1. Spusť zabalenou aplikaci s odpojenou sítí. Otevři **Výuku** a v první lekci projdi osm kroků. Najdi rovnováhu při nenulové amplitudě, potom vynuluj amplitudu a porovnej vzduch s vakuem. Dohrání všech úkolů ověř před výsledkem kvízu.
 2. V lekci o interferenci otevři rázy. Zkontroluj obálku a poslech spusť ručně. Zkus také ručně přepnout hlavní záložku a vrátit se k výuce. V lekci o digitálním zvuku zkus samohlásku a tlesknutí nebo použij náhradní pokus při odmítnutí mikrofonu.
 3. Ve výuce potvrď správnou i chybnou odpověď a ověř vysvětlení. Po čtyřech otázkách porovnej výsledek s přehledem. Otevři další lekci, začni kvíz, ukonči aplikaci a po spuštění použij možnost pokračovat.
 4. Reset nejprve zruš, potom potvrď. Ověř vynulování výuky a otevři v rekordéru původní uloženou nahrávku. V úzkém okně zkus výuku projít také klávesnicí, včetně výběru rádia a návratu z pokusu.

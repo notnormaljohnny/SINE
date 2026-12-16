@@ -11,6 +11,10 @@ import {
 import LessonQuiz from './LessonQuiz';
 import { wavePresets } from './wavePresets';
 
+import InteractiveLesson from './course/InteractiveLesson';
+import { courseGroups, firstLessonId, firstSteps } from './course/firstLesson';
+import { isLessonInProgress } from './learningProgress';
+
 function SignalExample({
   diagram,
 }: {
@@ -98,15 +102,9 @@ export default function LearningModule({
   const count = progressCount(progress);
   const last = lessons.find(({ id }) => id === progress.lastLesson);
   const resume =
-    last &&
-    (progress.lessons[last.id]?.attempt ||
-      progress.lessons[last.id]?.lastScore === undefined)
+    last && isLessonInProgress(progress.lessons[last.id])
       ? last
-      : lessons.find(
-          ({ id }) =>
-            progress.lessons[id]?.attempt ||
-            lessonStatus(progress.lessons[id]) === 'Rozpracováno',
-        );
+      : lessons.find(({ id }) => isLessonInProgress(progress.lessons[id]));
 
   useEffect(() => {
     if (active && !quiz) heading.current?.focus();
@@ -128,8 +126,12 @@ export default function LearningModule({
   const next = lesson && lessons[lessons.indexOf(lesson) + 1];
 
   return (
-    <section className="education-module" aria-labelledby="education-title">
+    <section
+      className={`education-module${!lesson || lesson.id === firstLessonId ? ' education-module--course' : ''}`}
+      aria-labelledby="education-title"
+    >
       <h1
+        className={lesson?.id === firstLessonId ? 'course-sr-only' : undefined}
         id="education-title"
         tabIndex={-1}
         ref={!lesson ? heading : undefined}
@@ -160,17 +162,39 @@ export default function LearningModule({
               </button>
             </p>
           )}
-          <ol className="education-lessons">
-            {lessons.map(({ id, title, goal }) => (
-              <li key={id}>
-                <button type="button" onClick={() => open(id)}>
-                  {title}
-                </button>
-                <p>{goal}</p>
-                <p>{lessonStatus(progress.lessons[id])}</p>
-              </li>
+          <div className="course-path">
+            {courseGroups.map(({ title, ids }) => (
+              <section key={title}>
+                <h2>{title}</h2>
+                <ol
+                  className="education-lessons"
+                  start={lessons.findIndex(({ id }) => id === ids[0]) + 1}
+                >
+                  {ids.map((id) => {
+                    const { title, goal } = lessons.find(
+                      (item) => item.id === id,
+                    )!;
+                    const entry = progress.lessons[id];
+                    const current = resume?.id === id;
+                    return (
+                      <li key={id} data-resume={current}>
+                        <button type="button" onClick={() => open(id)}>
+                          {title}
+                        </button>
+                        <p>{goal}</p>
+                        <p>
+                          {lessonStatus(entry)}
+                          {current && entry?.lastScore !== undefined
+                            ? ' · Rozpracované opakování'
+                            : ''}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
             ))}
-          </ol>
+          </div>
           {reset !== 'closed' ? (
             <div className="education-reset">
               <p>
@@ -215,6 +239,16 @@ export default function LearningModule({
             </button>
           )}
         </>
+      ) : lesson.id === firstLessonId ? (
+        <InteractiveLesson
+          lesson={lesson}
+          steps={firstSteps}
+          entry={entry}
+          active={active}
+          onChange={(value) => storeLesson(lesson.id, value)}
+          onList={onList}
+          onNext={next ? () => open(next.id) : undefined}
+        />
       ) : (
         <article>
           <button type="button" className="text-action" onClick={onList}>

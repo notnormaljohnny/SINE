@@ -31,6 +31,7 @@ export default function Overview({
   total,
   last,
   next,
+  resuming,
   onLearn,
   onTool,
 }: {
@@ -38,14 +39,16 @@ export default function Overview({
   total: number;
   last?: string;
   next?: LessonId;
+  resuming: boolean;
   onLearn: (lesson?: LessonId) => void;
   onTool: (tool: Tool) => void;
 }) {
-  const action =
-    completed === total
+  const action = resuming
+    ? 'Pokračovat ve výuce'
+    : completed === total
       ? 'Zopakovat lekce'
       : last
-        ? 'Pokračovat ve výuce'
+        ? 'Pokračovat další lekcí'
         : 'Začít první lekcí';
 
   return (

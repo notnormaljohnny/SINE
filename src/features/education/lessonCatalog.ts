@@ -61,38 +61,8 @@ export const lessons = [
     goal: 'Rozliš pohyb zdroje, kmitání prostředí a šíření zvuku.',
     intro:
       'Proč struna kytary vydává zvuk, když ji brnkneš, a ztichne, když ji přidržíš?',
-    sections: [
-      {
-        title: 'Pohyb tam a zpět',
-        paragraphs: [
-          'Brnknutím vychýlíš strunu z klidové polohy. Napětí ji táhne zpět, ale struna tuto polohu setrvačností překročí. Opakovanému pohybu kolem rovnovážné polohy říkáme kmitání. Stejně si můžeš rozkmitat pravítko přesahující okraj stolu.',
-          'Zdroj zvuku je těleso, které předává kmitání okolí. U reproduktoru se pohybuje membrána. Při znělé řeči kmitají hlasivky a rozkmitávají proudící vzduch.',
-        ],
-      },
-      {
-        title: 'Od zdroje k uchu',
-        paragraphs: [
-          'Při pohybu dopředu membrána místně stlačí vzduch. Při pohybu zpět vznikne oblast nižšího tlaku. Tyto změny se předávají dál látkou. Tak vzniká mechanické vlnění.',
-          'Změny tlaku dorazí ke zvukovodu a rozkmitají bubínek. Jeho pohyb se přenese do vnitřního ucha a nakonec vznikne nervový signál. Ve vakuu se zdroj může hýbat, ale chybí látka, která by rozruch předávala.',
-        ],
-      },
-    ],
-    experiments: [
-      {
-        id: 'source',
-        title: 'Pozoruj zdroj a okolí',
-        target: { tool: 'physics' },
-        steps: [
-          'Ve vzduchu zapni zvýraznění bodů a sleduj membránu i jednu tečku.',
-          'Pozastav animaci a ručně posouvej fázi, tedy místo v cyklu.',
-          'Stáhni amplitudu na 0 % a porovnej pohyb i graf tlaku.',
-        ],
-        observe:
-          'Co se stane s tečkami a grafem, když amplituda klesne na nulu?',
-        result:
-          'Tečky se vrátí do rovnováhy a relativní tlak je nulový. Tečky jsou reprezentativní vzorky prostředí. Každá se pohybuje kolem svého místa.',
-      },
-    ],
+    sections: [],
+    experiments: [],
     summary: [
       'Zdroj kmitá kolem rovnovážné polohy.',
       'Zvukem se přenáší mechanický rozruch látkou.',

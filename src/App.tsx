@@ -15,9 +15,12 @@ import { recordingStorage, type RecordingStorage } from './storage/recordings';
 
 import {
   progressCount,
+  isLessonInProgress,
   useLearningProgress,
   type LessonId,
 } from './features/education/learningProgress';
+import { firstLessonId } from './features/education/course/firstLesson';
+import { startSteps } from './features/education/course/stepProgress';
 import Navigation, { type Section } from './shell/Navigation';
 import Overview, { tools, type Tool } from './shell/Overview';
 import Settings from './shell/Settings';
@@ -58,16 +61,14 @@ export default function App({
   const { progress } = learning;
   const completed = progressCount(progress);
   const last = lessons.find(({ id }) => id === progress.lastLesson);
-  const ongoing = lessons.find(({ id }) => progress.lessons[id]?.attempt);
+  const ongoing =
+    last && isLessonInProgress(progress.lessons[last.id])
+      ? last
+      : lessons.find(({ id }) => isLessonInProgress(progress.lessons[id]));
   const unfinished = lessons.find(
     ({ id }) => progress.lessons[id]?.lastScore === undefined,
   );
-  const next =
-    last &&
-    (progress.lessons[last.id]?.attempt ||
-      progress.lessons[last.id]?.lastScore === undefined)
-      ? last.id
-      : (ongoing ?? unfinished)?.id;
+  const next = ongoing ?? unfinished;
 
   useEffect(() => {
     if (!focusId) return;
@@ -123,12 +124,20 @@ export default function App({
   }
 
   function openLesson(id: LessonId) {
+    const entry = progress.lessons[id] ?? {};
+    const attempt = Boolean(entry.attempt);
     setLessonId(id);
-    setQuiz(Boolean(progress.lessons[id]?.attempt));
+    setQuiz(attempt);
     learning.save({
       ...progress,
       lastLesson: id,
-      lessons: { ...progress.lessons, [id]: progress.lessons[id] ?? {} },
+      lessons: {
+        ...progress.lessons,
+        [id]:
+          id === firstLessonId && !entry.steps
+            ? { ...entry, steps: startSteps(attempt) }
+            : entry,
+      },
     });
   }
 
@@ -162,7 +171,8 @@ export default function App({
                 completed={completed}
                 total={lessons.length}
                 last={last?.title}
-                next={completed < lessons.length ? next : undefined}
+                next={next?.id}
+                resuming={Boolean(ongoing)}
                 onLearn={(id) => {
                   showSection('learning');
                   if (id) openLesson(id);

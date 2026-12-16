@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { lessons, type Lesson } from './lessonCatalog';
+import { firstLessonId } from './course/firstLesson';
+import { parseSteps, type StepProgress } from './course/stepProgress';
 
 export const PROGRESS_KEY = 'sine.education.progress.v1';
 export type LessonId = (typeof lessons)[number]['id'];
@@ -19,6 +21,7 @@ export interface LessonProgress {
   attempt?: Attempt;
   lastScore?: number;
   bestScore?: number;
+  steps?: StepProgress;
 }
 
 export interface LearningProgress {
@@ -34,6 +37,17 @@ export function emptyProgress(): LearningProgress {
 export function lessonStatus(progress?: LessonProgress) {
   if (!progress) return 'Nezahájeno';
   return progress.lastScore === undefined ? 'Rozpracováno' : 'Dokončeno';
+}
+
+export function isLessonInProgress(entry?: LessonProgress) {
+  return Boolean(
+    entry &&
+    (entry.attempt ||
+      entry.lastScore === undefined ||
+      (entry.steps &&
+        (entry.steps.current !== 'review' ||
+          !entry.steps.completed.includes('review')))),
+  );
 }
 
 export function progressCount(progress: LearningProgress) {
@@ -118,6 +132,9 @@ export function parseProgress(raw: string | null): LearningProgress {
       attempt: parseAttempt(entry.attempt, lesson),
       lastScore,
       bestScore,
+      ...(lesson.id === firstLessonId && entry.steps !== undefined
+        ? { steps: parseSteps(entry.steps) }
+        : {}),
     };
   }
   if (knownLast && result.lessons[knownLast.id])
@@ -171,7 +188,12 @@ export function nextQuestion(
       attempt: { questionId: next.id, answers: attempt.answers },
     };
   const lastScore = quizScore(lesson, attempt);
-  return { lastScore, bestScore: Math.max(lastScore, progress.bestScore ?? 0) };
+  return {
+    ...progress,
+    attempt: undefined,
+    lastScore,
+    bestScore: Math.max(lastScore, progress.bestScore ?? 0),
+  };
 }
 
 function load() {

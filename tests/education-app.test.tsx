@@ -42,6 +42,10 @@ function click(label: string) {
   return act(async () => button(label).click());
 }
 
+async function reachQuiz() {
+  for (let step = 1; step < 8; step++) await click('Pokračovat →');
+}
+
 function option(id: string) {
   return container.querySelector<HTMLInputElement>(
     `.education-module input[value="${id}"]`,
@@ -87,9 +91,8 @@ it('otevře všech osm lekcí a jejich experimenty bez spuštění zvuku nebo mi
     container.querySelector('#nav-overview')?.getAttribute('aria-current'),
   ).toBe('page');
   await click('Výuka');
-  expect(container.querySelector('.education-lessons')?.children).toHaveLength(
-    8,
-  );
+  expect(container.querySelectorAll('.education-lessons li')).toHaveLength(8);
+  expect(container.querySelectorAll('.course-path > section')).toHaveLength(3);
   for (const lesson of lessons) {
     await click(lesson.title);
     for (const experiment of lesson.experiments) {
@@ -125,7 +128,13 @@ it('otevře všech osm lekcí a jejich experimenty bez spuštění zvuku nebo mi
       ).toBe(lesson.title);
       expect(document.activeElement?.id).toBe(id);
     }
-    await click('Přehled lekcí');
+    if (lesson === lessons[0]) {
+      expect(container.querySelector('#course-step-title')?.textContent).toBe(
+        'Kde se bere zvuk?',
+      );
+      expect(container.querySelector('.education-return')).toBeNull();
+      await click('Zpět na výukovou cestu');
+    } else await click('Přehled lekcí');
   }
   expect(getUserMedia).not.toHaveBeenCalled();
   expect(AudioContext).not.toHaveBeenCalled();
@@ -135,12 +144,14 @@ it('otevře všech osm lekcí a jejich experimenty bez spuštění zvuku nebo mi
 it('obnoví výběr i rozpracovanou otázku, vysvětlí chybu a zachová nejlepší skóre', async () => {
   await click('Výuka');
   await click(lessons[0].title);
+  await reachQuiz();
   await click('Spustit kvíz');
   expect(button('Potvrdit odpověď').disabled).toBe(true);
   await act(async () => option('b').click());
   await click('Zpět k výkladu');
-  await click('Otevřít simulaci');
-  await click('Zpět k lekci');
+  await click('Předchozí krok');
+  expect(container.querySelector('.wave-demo canvas')).not.toBeNull();
+  await click('Pokračovat →');
   await click('Pokračovat v kvízu');
   expect(option('b').checked).toBe(true);
   await click('Potvrdit odpověď');
@@ -166,7 +177,7 @@ it('obnoví výběr i rozpracovanou otázku, vysvětlí chybu a zachová nejlep�
     'Správně 3 z 4',
   );
   await click('Zopakovat kvíz');
-  await click('Přehled lekcí');
+  await click('Zpět na výukovou cestu');
   expect(container.querySelector('progress')?.value).toBe(1);
   await click(`Pokračovat · ${lessons[0].title}`);
   for (const [index, id] of ['a', 'b', 'a', 'a'].entries()) {
@@ -187,7 +198,7 @@ it('se nedotkne nahrávek ani jiného klíče a reset provede až po potvrzení'
   window.localStorage.setItem('unrelated', 'zachovat');
   await click('Výuka');
   await click(lessons[0].title);
-  await click('Přehled lekcí');
+  await click('Zpět na výukovou cestu');
   await click('Resetovat výukový pokrok');
   await click('Zrušit reset');
   expect(window.localStorage.getItem(PROGRESS_KEY)).toContain('what-is-sound');
@@ -212,6 +223,7 @@ it('při nedostupném úložišti umožní práci v paměti', async () => {
     container.querySelector('.education-module [role=status]')?.textContent,
   ).toContain('této relace');
   await click(lessons[0].title);
+  await reachQuiz();
   await click('Spustit kvíz');
   await act(async () => option('b').click());
   await click('Potvrdit odpověď');
@@ -225,7 +237,7 @@ it('při nedostupném úložišti umožní práci v paměti', async () => {
   vi.spyOn(persistence, 'removeItem').mockImplementation(() => {
     throw new Error('denied');
   });
-  await click('Přehled lekcí');
+  await click('Zpět na výukovou cestu');
   await click('Resetovat výukový pokrok');
   await click('Potvrdit smazání pokroku');
   expect(
@@ -344,6 +356,7 @@ it('obnoví skutečný pokrok na Přehledu a přepne vzhled bez ztráty rozehran
   expect(document.documentElement.dataset.theme).toBe('dark');
   await click('Výuka');
   await click(lessons[0].title);
+  await reachQuiz();
   await click('Spustit kvíz');
   await act(async () => option('b').click());
   await click('Potvrdit odpověď');
@@ -442,4 +455,125 @@ it('po dokončení všech lekcí nabídne opakování a zachová přímý vstup 
       .click(),
   );
   expect(container.querySelectorAll('.education-lessons li')).toHaveLength(8);
+});
+
+async function setRange(selector: string, value: string) {
+  const input = container.querySelector<HTMLInputElement>(selector)!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+it('obnoví skutečný krok z Přehledu a izoluje animaci i nastavení laboratoře', async () => {
+  const cancel = vi.fn();
+  vi.stubGlobal('cancelAnimationFrame', cancel);
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  await click('Laboratoř');
+  await setRange('#physics input[type=number]', '400');
+  await click('Výuka');
+  await click(lessons[0].title);
+  await click('Pokračovat →');
+  await click('Spustit pohyb');
+  cancel.mockClear();
+  await click('Pokračovat →');
+  expect(cancel).toHaveBeenCalled();
+  expect(container.querySelector('#course-step-title')?.textContent).toBe(
+    'Rovnovážná poloha a výchylka',
+  );
+  await click('Ověřit výsledek');
+  expect(
+    container.querySelector('.course-task [role=status]')?.textContent,
+  ).toContain('mimo rovnováhu');
+  await setRange('.interactive-lesson input[type=range]', '25');
+  await click('Ověřit výsledek');
+  expect(
+    container.querySelector('.course-task [role=status]')?.textContent,
+  ).toContain('Úkol splněn');
+  expect(container.querySelector('.course-position p')?.textContent).toContain(
+    'Dokončeno 3 z 8',
+  );
+  await click('Nastavení');
+  await chooseAppearance('light');
+  await click('Výuka');
+  expect(
+    container.querySelector<HTMLInputElement>(
+      '.interactive-lesson input[type=range]',
+    )?.value,
+  ).toBe('25');
+  expect(
+    container.querySelector('.course-task [role=status]')?.textContent,
+  ).toContain('Úkol splněn');
+  await click('Laboratoř');
+  expect(
+    container.querySelector<HTMLInputElement>('#physics input[type=number]')
+      ?.value,
+  ).toBe('400');
+
+  await act(async () => root.unmount());
+  await render();
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>('.overview .primary-action')!
+      .click(),
+  );
+  expect(container.querySelector('#course-step-title')?.textContent).toBe(
+    'Rovnovážná poloha a výchylka',
+  );
+  expect(container.querySelector('.course-solved')?.textContent).toContain(
+    'Úkol už máš splněný',
+  );
+  expect(container.querySelector('.education-return')).toBeNull();
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(AudioContext).not.toHaveBeenCalled();
+  expect(storage.remove).not.toHaveBeenCalled();
+});
+
+it('pokračuje ve starším kvízu bez připsání nových kroků a po chybě zápisu uchová původní záznam', async () => {
+  const historical = JSON.stringify({
+    version: 1,
+    lastLesson: 'what-is-sound',
+    lessons: {
+      'what-is-sound': {
+        lastScore: 2,
+        bestScore: 4,
+        attempt: {
+          questionId: 'sound-oscillation',
+          selected: 'a',
+          answers: [{ questionId: 'sound-source', optionId: 'b' }],
+        },
+      },
+      'sound-propagation': { lastScore: 4, bestScore: 4 },
+    },
+  });
+  stored.set(PROGRESS_KEY, historical);
+  await act(async () => root.unmount());
+  await render();
+  vi.spyOn(persistence, 'setItem').mockImplementation(() => {
+    throw new Error('denied');
+  });
+  expect(
+    container.querySelector<HTMLProgressElement>('.overview progress')?.value,
+  ).toBe(2);
+  await act(async () =>
+    container
+      .querySelector<HTMLButtonElement>('.overview .primary-action')!
+      .click(),
+  );
+  expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
+    'Otázka 2 z 4',
+  );
+  expect(option('a').checked).toBe(true);
+  expect(container.querySelector('.course-position p')?.textContent).toContain(
+    'Dokončeno 0 z 8',
+  );
+  await click('Potvrdit odpověď');
+  await click('Další otázka');
+  expect(stored.get(PROGRESS_KEY)).toBe(historical);
+  expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
+    'Otázka 3 z 4',
+  );
 });

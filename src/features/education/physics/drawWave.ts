@@ -89,9 +89,9 @@ export function drawParticles(
   canvas: HTMLCanvasElement,
   wave: Wave,
   points: ReturnType<typeof representativePoints>,
-  probe: number,
+  probe: number | undefined,
   time: number,
-  highlight: boolean,
+  highlight: boolean | number,
   ink: (token: string) => string,
 ) {
   const plot = prepare(canvas);
@@ -112,9 +112,11 @@ export function drawParticles(
   line(context, axisColor, left, axis, right, axis);
   line(context, axisColor, right, axis, right - 6, axis - 4);
   line(context, axisColor, right, axis, right - 6, axis + 4);
-  const marker = left + probe * scale;
-  line(context, probeColor, marker, 12, marker, axis);
-  dot(context, probeColor, marker, 12, 4);
+  if (probe !== undefined) {
+    const marker = left + probe * scale;
+    line(context, probeColor, marker, 12, marker, axis);
+    dot(context, probeColor, marker, 12, 4);
+  }
   if (!points.length) return;
 
   const radii = particleRadii((right - left) / points.length);
@@ -123,8 +125,11 @@ export function drawParticles(
   );
   for (const { id, x } of points) {
     const sampled = sampleWave(wave, x, time)!;
-    const follow = highlight && trackedColumns.includes(id);
     for (let row = 0; row < 3; row++) {
+      const follow =
+        typeof highlight === 'number'
+          ? row === 1 && id === highlight
+          : highlight && trackedColumns.includes(id);
       const y = 33 + (row * (height - 72)) / 2;
       if (follow) {
         const equilibrium = left + x * scale;
@@ -146,7 +151,7 @@ export function drawSignal(
   ink: (token: string) => string,
   valueAt: (ratio: number) => number,
   domain: number,
-  marker: number,
+  marker: number | undefined,
   timeline = false,
   wavelength?: number,
 ) {
@@ -209,7 +214,9 @@ export function drawSignal(
   context.stroke();
   context.lineWidth = 1;
 
-  const x = left + marker * width;
-  line(context, probeColor, x, top, x, bottom);
-  dot(context, probeColor, x, yAt(valueAt(marker)), 4);
+  if (marker !== undefined) {
+    const x = left + marker * width;
+    line(context, probeColor, x, top, x, bottom);
+    dot(context, probeColor, x, yAt(valueAt(marker)), 4);
+  }
 }
