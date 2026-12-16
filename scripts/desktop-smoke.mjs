@@ -317,41 +317,49 @@ try {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, String(${frequency}));
       field.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
+    const setMedium = (medium) =>
+      evaluate(`(() => {
+      const field = document.querySelector('#physics select');
+      field.value = '${medium}';
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
     const physicsLayout = () =>
       evaluate(`({
-      particles: !document.querySelector('#physics .physics-check input').disabled,
-      plots: document.querySelectorAll('#physics canvas').length,
-      extent: document.querySelector('#physics input[aria-label^="Poloha sondy"]').max,
+      columns: window.sinePhysicsPoints,
+      extent: Number(document.querySelector('#physics input[aria-label^="Poloha sondy"]')?.max),
+      lengths: [...document.querySelectorAll('.wavelength-row svg path:first-of-type')]
+        .map((path) => Number(path.getAttribute('d').split(' ').at(-2))),
     })`);
     await evaluate(`(() => {
-      const scale = document.querySelectorAll('#physics select')[1];
-      scale.value = 'fixed';
-      scale.dispatchEvent(new Event('change', { bubbles: true }));
       const canvas = document.querySelector('#physics canvas');
       const context = canvas.getContext('2d');
       const clearRect = context.clearRect;
       context.clearRect = function (...args) {
-        window.sinePhysicsColumns = 0;
+        window.sinePhysicsPoints = [];
         return clearRect.apply(this, args);
       };
       const arc = context.arc;
       context.arc = function (...args) {
-        if (args[1] === 33) window.sinePhysicsColumns++;
+        if (args[1] === 33) window.sinePhysicsPoints.push([args[0], args[2]]);
         return arc.apply(this, args);
       };
     })()`);
-    const fixedExtent = (await physicsLayout()).extent;
-    assert.ok(Math.abs(Number(fixedExtent) - 5.145) < 1e-8);
+    const setPhase = (degrees) =>
+      evaluate(`(() => {
+      const field = document.querySelector('#physics input[max="360"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, String(${degrees}));
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await setPhase(0);
+    await setPhase(90);
     const measurePhysics = () =>
       evaluate(`({
       viewport: window.innerWidth,
       ratio: window.devicePixelRatio,
-      canvases: Array.from(
-        document.querySelectorAll('#physics canvas'),
+      canvases: Array.from(document.querySelectorAll('#physics canvas'),
         ({ clientWidth, clientHeight, width, height }) => ({
           css: [clientWidth, clientHeight], backing: [width, height],
-        }),
-      ),
+        })),
     })`);
     let previousWidth = Infinity;
     for (const windowWidth of [900, 540, 320, 280]) {
@@ -361,100 +369,105 @@ try {
         deviceScaleFactor: 2,
         mobile: false,
       });
-      // Window chrome and scrollbars can reduce the available width.
-      let measurement;
-      try {
-        await waitFor(async () => {
-          measurement = await measurePhysics();
-          const { viewport, ratio, canvases } = measurement;
-          return (
-            canvases.length === 3 &&
-            canvases.every(
-              ({ css, backing }) =>
-                css[0] > 0 &&
-                css[0] < previousWidth &&
-                css[0] <= viewport &&
-                Math.abs(backing[0] - css[0] * ratio) <= 1 &&
-                Math.abs(backing[1] - css[1] * ratio) <= 1,
-            )
-          );
-        }, 'Fyzika zvuku neupravila rozměry Canvasu.');
-      } catch (error) {
-        throw new Error(
-          `${error.message} Okno ${windowWidth} px: ${JSON.stringify(measurement)}`,
-          { cause: error },
+      const measurement = await waitFor(async () => {
+        const measured = await measurePhysics();
+        return (
+          measured.canvases.length === 3 &&
+          measured.canvases.every(
+            ({ css, backing }) =>
+              css[0] > 0 &&
+              css[0] < previousWidth &&
+              css[0] <= measured.viewport &&
+              Math.abs(backing[0] - css[0] * measured.ratio) <= 1 &&
+              Math.abs(backing[1] - css[1] * measured.ratio) <= 1,
+          ) &&
+          measured
         );
-      }
+      }, `Fyzika zvuku neupravila rozměry Canvasu v okně ${windowWidth} px.`);
       console.log(
         `Canvas fyziky při požadované šířce ${windowWidth} px: ${JSON.stringify(measurement)}`,
       );
       const canvasWidth = measurement.canvases[0].css[0];
-      if (windowWidth >= 540) {
-        assert.ok(
-          canvasWidth >= 287,
-          'Běžná šířka musí stačit k vykreslení 500 Hz.',
-        );
-      }
-      if (windowWidth === 280) {
-        assert.ok(
-          canvasWidth < 287,
-          'Úzké plátno musí prověřit ochranný limit částic.',
-        );
-      }
       previousWidth = canvasWidth;
-      const capacity = Math.floor((canvasWidth - 62) / 3);
-      for (const [frequency, minimum] of [
-        [20, 3],
-        [100, 15],
-        [200, 30],
-        [300, 45],
-        [400, 60],
-        [500, 75],
+      const plotWidth = canvasWidth - 62;
+      const count = Math.min(60, Math.floor(plotWidth / 3));
+      assert.ok(count >= 50);
+      for (const [medium, speed] of [
+        ['steel', 5960],
+        ['water', 1480],
+        ['air', 343],
       ]) {
-        const expected =
-          minimum <= capacity ? Math.min(capacity, Math.max(60, minimum)) : 0;
-        await setWaveFrequency(frequency);
-        assert.deepEqual(await physicsLayout(), {
-          particles: expected > 0,
-          plots: 3,
-          extent: fixedExtent,
-        });
-        assert.equal(await evaluate('window.sinePhysicsColumns'), expected);
+        await setMedium(medium);
+        for (const frequency of [20, 100, 200, 259, 260, 261, 400, 500]) {
+          await setWaveFrequency(frequency);
+          const { columns, extent, lengths } = await physicsLayout();
+          assert.ok(Math.abs(extent - (3 * speed) / frequency) < 1e-8);
+          assert.equal(columns.length, count);
+          assert.ok(Math.abs(lengths[1] / lengths[0] - 200 / frequency) < 1e-8);
+          assert.equal(Math.max(...lengths), 600);
+          for (const [index, [x, radius]] of columns.entries()) {
+            const fraction = (index + 0.5) / count;
+            const expected =
+              44 +
+              plotWidth *
+                (fraction +
+                  (0.065 / (6 * Math.PI)) *
+                    Math.sin(Math.PI / 2 - 6 * Math.PI * fraction));
+            assert.ok(Math.abs(x - expected) < 1e-6);
+            if (index > 0)
+              assert.ok(
+                x - columns[index - 1][0] > radius + columns[index - 1][1],
+              );
+          }
+        }
+        // Exercise both material-to-air transitions with the same phase.
+        await setMedium('air');
+        assert.equal((await physicsLayout()).columns.length, count);
       }
     }
-    await physicsButton('Vrátit automatické měřítko');
-    assert.equal((await physicsLayout()).particles, true);
-    assert.ok(Math.abs(Number((await physicsLayout()).extent) - 2.058) < 1e-8);
+    for (let frequency = 20; frequency <= 500; frequency += 20) {
+      await setWaveFrequency(frequency);
+      assert.equal(
+        (await physicsLayout()).columns.length,
+        Math.min(60, Math.floor((previousWidth - 62) / 3)),
+      );
+    }
+    await setMedium('vacuum');
+    assert.deepEqual((await physicsLayout()).columns, []);
+    assert.deepEqual((await physicsLayout()).lengths, []);
+    await setMedium('water');
+    assert.ok((await physicsLayout()).columns.length > 0);
+    const highlighted = await physicsLayout();
+    await evaluate(
+      "document.querySelector('#physics .physics-check input').click()",
+    );
+    assert.equal(
+      new Set((await physicsLayout()).columns.map(([, radius]) => radius)).size,
+      1,
+    );
+    assert.ok(
+      new Set(highlighted.columns.map(([, radius]) => radius)).size > 1,
+    );
+    await setPhase(180);
+    assert.notDeepEqual((await physicsLayout()).columns, highlighted.columns);
+    await physicsButton('Spustit animaci');
+    const resumed = await particles();
     await send('Emulation.setDeviceMetricsOverride', {
       width: 900,
       height: 760,
       deviceScaleFactor: 2,
       mobile: false,
     });
-    await evaluate(`(() => {
-      const medium = document.querySelector('#physics select');
-      medium.value = 'steel';
-      medium.dispatchEvent(new Event('change', { bubbles: true }));
-      const frequency = document.querySelector('#physics input[type=number]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(frequency, '500');
-      frequency.dispatchEvent(new Event('input', { bubbles: true }));
-    })()`);
-    assert.match(
-      await evaluate("document.querySelector('#physics dl').textContent"),
-      /500 Hz.*5.960 m\/s/,
-    );
-    assert.match(
-      await evaluate(
-        "document.querySelector('#physics figure:nth-of-type(2) figcaption').textContent",
-      ),
-      /relativní komprese/,
-    );
-    await physicsButton('Spustit animaci');
-    const resumed = await particles();
     await waitFor(
-      async () => (await particles()) !== resumed,
-      'Animace se po pauze nerozběhla.',
+      async () =>
+        (await physicsLayout()).columns.length === 60 &&
+        (await particles()) !== resumed,
+      'Částice se po obnovení animace a změně velikosti nevykreslily.',
     );
+    await evaluate("document.querySelector('#tab-recorder').click()");
+    await evaluate("document.querySelector('#tab-physics').click()");
+    await physicsButton('Obnovit výchozí nastavení');
+    assert.ok(Math.abs((await physicsLayout()).extent - 5.145) < 1e-8);
     await evaluate("document.querySelector('#tab-synthesis').click()");
     const chooseWave = (preset) =>
       evaluate(`(() => {

@@ -358,9 +358,9 @@ describe('modul nahrávání v DOM', () => {
       ).toMatch(/Živý průběh zachycených vzorků/);
       const progress = () => container.querySelector('progress')?.value;
       expect(progress()).toBe(10);
-      expect(container.querySelector('.waveform-axis')?.textContent).toBe(
-        '0 s2 s4 s6 s8 s10 s',
-      );
+      expect(
+        container.querySelector('#recorder .waveform-axis')?.textContent,
+      ).toBe('0 s2 s4 s6 s8 s10 s');
       const canvas = container.querySelector('#recorder canvas')!;
       Object.defineProperty(canvas, 'clientWidth', { value: 500 });
       const frame = () => raf.mock.lastCall?.[0](performance.now());

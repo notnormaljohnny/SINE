@@ -1,6 +1,12 @@
+import WavelengthComparison from './WavelengthComparison';
 import LearningNote from '../LearningNote';
 import { useEffect, useRef, useState } from 'react';
-import { drawParticles, drawSignal, waveRenderLayout } from './drawWave';
+import {
+  drawParticles,
+  drawSignal,
+  representativePoints,
+  waveRenderLayout,
+} from './drawWave';
 import {
   advancePhase,
   clampProbe,
@@ -10,7 +16,6 @@ import {
   MEDIA,
   MIN_HZ,
   sampleWave,
-  waveView,
   type Medium,
 } from './waveModel';
 
@@ -18,8 +23,6 @@ const initial = {
   medium: 'air' as Medium,
   frequency: DEFAULT_HZ,
   amplitude: 65,
-  fixed: null as number | null,
-  vacuumExtent: (3 * MEDIA.air.speed) / DEFAULT_HZ,
   probe: 1,
 };
 const number = new Intl.NumberFormat('cs-CZ', { maximumSignificantDigits: 4 });
@@ -39,13 +42,10 @@ export default function SoundPhysics({ active }: { active: boolean }) {
   const spaceCanvas = useRef<HTMLCanvasElement>(null);
   const timeCanvas = useRef<HTMLCanvasElement>(null);
 
-  const { medium, frequency, amplitude, fixed, vacuumExtent } = settings;
+  const { medium, frequency, amplitude } = settings;
   const wave = createWave(medium, frequency, amplitude);
-  const { extent, waveCount } = waveView(wave, fixed, vacuumExtent);
-  const { particleColumns, spatialCurve } = waveRenderLayout(
-    waveCount,
-    canvasWidth,
-  );
+  const { extent } = wave;
+  const { particleColumns, spatialCurve } = waveRenderLayout(canvasWidth);
   const probe = settings.probe;
   const vacuum = medium === 'vacuum';
   const quantity = medium === 'steel' ? 'relativní komprese' : 'relativní tlak';
@@ -56,8 +56,13 @@ export default function SoundPhysics({ active }: { active: boolean }) {
     setSettings((current) => {
       const next = { ...current, ...patch };
       const wave = createWave(next.medium, next.frequency, next.amplitude);
-      const view = waveView(wave, next.fixed, next.vacuumExtent);
-      return { ...next, probe: clampProbe(next.probe, view.extent) };
+      return {
+        ...next,
+        probe:
+          wave.extent === null
+            ? next.probe
+            : clampProbe(next.probe, wave.extent),
+      };
     });
   }
 
@@ -80,22 +85,16 @@ export default function SoundPhysics({ active }: { active: boolean }) {
     if (!active || !particles) return;
 
     const wave = createWave(medium, frequency, amplitude);
+    const points =
+      extent === null ? [] : representativePoints(particleColumns, extent);
     let frame: number | undefined;
     let last: number | undefined;
 
     const draw = () => {
       if (particles.clientWidth !== canvasWidth) return;
       const time = phase.current * wave.period;
-      drawParticles(
-        particles,
-        wave,
-        extent,
-        particleColumns,
-        probe,
-        time,
-        highlight,
-      );
-      if (space)
+      drawParticles(particles, wave, points, probe, time, highlight);
+      if (space && extent !== null)
         drawSignal(
           space,
           (ratio) => sampleWave(wave, ratio * extent, time)!.compression,
@@ -196,13 +195,9 @@ export default function SoundPhysics({ active }: { active: boolean }) {
           Prostředí
           <select
             value={medium}
-            onChange={(event) => {
-              const next = event.currentTarget.value as Medium;
-              update({
-                medium: next,
-                vacuumExtent: next === 'vacuum' ? extent : vacuumExtent,
-              });
-            }}
+            onChange={(event) =>
+              update({ medium: event.currentTarget.value as Medium })
+            }
           >
             {Object.entries(MEDIA).map(([id, material]) => (
               <option key={id} value={id}>
@@ -263,20 +258,6 @@ export default function SoundPhysics({ active }: { active: boolean }) {
               update({ amplitude: event.currentTarget.valueAsNumber })
             }
           />
-        </label>
-        <label>
-          Prostorové měřítko
-          <select
-            value={fixed === null ? 'auto' : 'fixed'}
-            onChange={(event) =>
-              update({
-                fixed: event.currentTarget.value === 'fixed' ? extent : null,
-              })
-            }
-          >
-            <option value="auto">Automatické</option>
-            <option value="fixed">Pevné</option>
-          </select>
         </label>
       </div>
       <p>
@@ -344,7 +325,7 @@ export default function SoundPhysics({ active }: { active: boolean }) {
           <input
             type="checkbox"
             checked={highlight}
-            disabled={!particleColumns}
+            disabled={vacuum || !particleColumns}
             onChange={(event) => setHighlight(event.currentTarget.checked)}
           />
           Zvýraznit částice
@@ -372,7 +353,7 @@ export default function SoundPhysics({ active }: { active: boolean }) {
       </div>
       <p>
         Animace běží {number.format(slowdown)}× pomaleji než modelový čas.
-        Výchylky jsou názorně zvětšené a omezené, aby si částice neměnily místa.
+        Výchylky jsou názorně zvětšené. Procenta nastavují sílu modelové vlny.
         Grafy používají relativní stupnici od −1 do +1.
       </p>
       <figure className="physics-figure">
@@ -392,13 +373,14 @@ export default function SoundPhysics({ active }: { active: boolean }) {
           {vacuum
             ? 'Membrána kmitá vodorovně.'
             : 'Směr šíření od membrány doprava →'}
-          {particleColumns > 0 &&
+          {!vacuum &&
+            particleColumns > 0 &&
             highlight &&
             ' Hnědé částice kmitají kolem vyznačených rovnovážných poloh.'}
         </p>
       </figure>
 
-      {vacuum ? (
+      {extent === null ? (
         <p>
           Zdroj může kmitat i ve vakuu. Protože zde ale není látkové prostředí,
           které by jeho kmitání přenášelo, zvuk se nemůže šířit. Sonda tu nemá
@@ -425,22 +407,12 @@ export default function SoundPhysics({ active }: { active: boolean }) {
           </div>
           <p>
             Zelená značka ukazuje, kde měří {probeName}. Rozsah vzdálenosti je 0
-            až {number.format(extent)} m.{' '}
-            {fixed === null
-              ? 'Automatické měřítko ukazuje tři vlnové délky.'
-              : 'Pevné měřítko ponechává stejnou vzdálenost při změně frekvence nebo prostředí.'}
+            až {number.format(extent)} m. Zobrazení se přibližuje nebo oddaluje,
+            aby se do něj vešly tři vlnové délky. Tečky představují vzorky
+            prostředí. Při změně rozsahu odpovídají jiným místům v metrech.
           </p>
           {canvasWidth > 0 && (!particleColumns || !spatialCurve) && (
-            <p role="status">
-              {!particleColumns && !spatialCurve
-                ? 'V tomto měřítku jsou vlny příliš malé pro zobrazení částic i prostorové křivky.'
-                : 'Částice jsou v tomto měřítku příliš blízko u sebe. Průběh vlny vidíš v prostorovém grafu.'}{' '}
-              {fixed !== null && (
-                <button type="button" onClick={() => update({ fixed: null })}>
-                  Vrátit automatické měřítko
-                </button>
-              )}
-            </p>
+            <p role="status">Rozšiř okno, aby bylo vidět víc detailů vlny.</p>
           )}
           {spatialCurve && (
             <figure className="physics-figure">
@@ -475,6 +447,7 @@ export default function SoundPhysics({ active }: { active: boolean }) {
               Křivka vychází z aktuálního nastavení modelu.
             </p>
           </figure>
+          <WavelengthComparison wave={wave} />
         </>
       )}
     </section>

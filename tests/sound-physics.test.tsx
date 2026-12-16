@@ -169,27 +169,19 @@ describe('Fyzika zvuku v aplikaci', () => {
     expect(disconnect).toHaveBeenCalled();
   });
 
-  it('přepočítá prostředí, frekvenci a polohu sondy a obnoví měřítko', async () => {
+  it('přepočítá modelové metry a zachová sondu při přechodu mezi prostředími', async () => {
     expect(metrics()).toEqual(['200 Hz', '5 ms', '1,715 m', '343 m/s']);
     const frequency = container.querySelector<HTMLInputElement>(
       '#physics input[type=number]',
     )!;
     await select(0, 'steel');
     expect(metrics().slice(0, 3)).toEqual(['200 Hz', '5 ms', '29,8 m']);
-    expect(position().valueAsNumber).toBe(1);
-    await select(1, 'fixed');
-    const extent = position().max;
     await setInput(position(), '4');
     await setInput(frequency, '500');
+    expect(position().valueAsNumber).toBe(4);
     await select(0, 'air');
-    expect(position().max).toBe(extent);
-    expect(
-      container.querySelector('#physics [role=status]')?.textContent,
-    ).toContain('příliš malé');
-    expect(container.querySelectorAll('#physics canvas')).toHaveLength(2);
-    await click('Vrátit automatické měřítko');
     expect(position().valueAsNumber).toBeCloseTo(2.058);
-    expect(container.querySelectorAll('#physics canvas')).toHaveLength(3);
+    expect(Number(position().max)).toBeCloseTo(2.058);
     await select(0, 'vacuum');
     expect(metrics()).toEqual([
       '500 Hz',
@@ -198,7 +190,11 @@ describe('Fyzika zvuku v aplikaci', () => {
       'Zvuk se nešíří',
     ]);
     expect(container.querySelectorAll('#physics canvas')).toHaveLength(1);
+    expect(container.querySelector('.wavelength-comparison')).toBeNull();
     expect(position()).toBeNull();
+    await select(0, 'water');
+    expect(position().valueAsNumber).toBeCloseTo(2.058);
+    expect(Number(position().max)).toBeCloseTo(8.88);
     await click('Obnovit výchozí nastavení');
     expect(frequency.value).toBe('200');
     expect(Number(position().max)).toBeCloseTo(5.145);
@@ -206,12 +202,10 @@ describe('Fyzika zvuku v aplikaci', () => {
     expect(frames.size).toBe(1);
   });
 
-  it('při pevném měřítku kreslí adaptivní řady a v úzkém okně zachová prostorový graf', async () => {
+  it('drží počet bodů a skutečné poměry obou křivek na společné ose', async () => {
     await click('Pozastavit animaci');
-    width = 288;
+    width = 273;
     await act(async () => resize());
-    await select(1, 'fixed');
-    const extent = position().max;
     const frequency = container.querySelector<HTMLInputElement>(
       '#physics input[type=number]',
     )!;
@@ -225,46 +219,58 @@ describe('Fyzika zvuku v aplikaci', () => {
       '#physics .physics-check input',
     )!;
     const columns = () => drawing.arc.mock.calls.filter(([, y]) => y === 33);
-    await setInput(amplitude, '100');
-    for (const [hz, count] of [
-      [20, 60],
-      [100, 60],
-      [200, 60],
-      [300, 60],
-      [400, 60],
-      [500, 75],
-    ]) {
-      drawing.arc.mockClear();
-      await setInput(frequency, String(hz));
-      expect(columns()).toHaveLength(count);
-      expect(position().max).toBe(extent);
-      expect(container.querySelectorAll('#physics canvas')).toHaveLength(3);
+    const endpoints = () =>
+      [
+        ...container.querySelectorAll('.wavelength-row svg path:first-of-type'),
+      ].map((path) => Number(path.getAttribute('d')!.split(' ').at(-2)));
+    for (const [medium, speed] of [
+      ['air', 343],
+      ['water', 1480],
+      ['steel', 5960],
+    ] as const) {
+      await select(0, medium);
+      expect(container.querySelector('.wavelength-row')?.textContent).toContain(
+        new Intl.NumberFormat('cs-CZ').format(speed / 200) + ' m',
+      );
+      for (const hz of [20, 100, 200, 259, 260, 261, 300, 400, 500]) {
+        drawing.arc.mockClear();
+        await setInput(frequency, String(hz));
+        expect(columns()).toHaveLength(60);
+        expect(Number(position().max)).toBeCloseTo((3 * speed) / hz);
+        const [reference, current] = endpoints();
+        expect(current / reference).toBeCloseTo(200 / hz, 12);
+        expect(Math.max(reference, current)).toBe(600);
+      }
     }
-    const before = columns().map(([x]) => x as number);
+    await setInput(amplitude, '0');
+    await setInput(phase, '0');
     drawing.arc.mockClear();
     await setInput(phase, '90');
-    const after = columns().map(([x]) => x as number);
-    expect(after).toHaveLength(before.length);
-    expect(after).not.toEqual(before);
-    for (let i = 1; i < after.length; i++)
-      expect(after[i]).toBeGreaterThan(after[i - 1]);
+    const equilibrium = columns().map(([x]) => x as number);
+    drawing.arc.mockClear();
+    await setInput(amplitude, '100');
+    const moved = columns().map(([x]) => x as number);
+    expect(moved).toHaveLength(equilibrium.length);
+    moved.forEach((value, i) => {
+      const fraction = (i + 0.5) / moved.length;
+      const expected =
+        equilibrium[i] +
+        (((273 - 62) * 0.1) / (6 * Math.PI)) *
+          Math.sin(Math.PI / 2 - 6 * Math.PI * fraction);
+      expect(value).toBeCloseTo(expected, 9);
+    });
     const markers = drawing.arc.mock.calls.slice(-2);
     expect(markers[0][1]).toBeCloseTo(markers[1][1], 10);
     drawing.arc.mockClear();
     await act(async () => highlight.click());
-    expect(columns()).toHaveLength(75);
     expect(new Set(columns().map(([, , radius]) => radius)).size).toBe(1);
 
-    width = 248;
+    width = 233;
     drawing.arc.mockClear();
     await act(async () => resize());
-    expect(highlight.disabled).toBe(true);
-    expect(columns()).toHaveLength(0);
-    expect(container.querySelectorAll('#physics canvas')).toHaveLength(3);
-    expect(position().max).toBe(extent);
-    await click('Vrátit automatické měřítko');
     expect(highlight.disabled).toBe(false);
-    expect(position().max).not.toBe(extent);
+    expect(columns()).toHaveLength(57);
+    expect(container.querySelectorAll('#physics canvas')).toHaveLength(3);
     expect(frames.size).toBe(0);
   });
 
@@ -318,7 +324,7 @@ describe('Fyzika zvuku v aplikaci', () => {
     expect(moved[0]).not.toBeCloseTo(before[0]);
     await setInput(sliders()[1], '0');
     expect(probeMarkers()).toEqual([72.5, 72.5]);
-    await select(2, '500');
+    await select(1, '500');
     expect(container.querySelector('#physics')?.textContent).toContain(
       '500× pomaleji',
     );

@@ -538,3 +538,13 @@ button {
 .synthesis select {
   max-width: 100%;
 }
+
+.wavelength-row {
+  margin-block-start: 0.5rem;
+}
+
+.wavelength-row svg {
+  display: block;
+  width: 100%;
+  height: 3.5rem;
+}

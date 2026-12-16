@@ -9,34 +9,31 @@ export type Medium = keyof typeof MEDIA;
 export const MIN_HZ = 20;
 export const MAX_HZ = 500;
 export const DEFAULT_HZ = 200;
-const TAU = 2 * Math.PI;
+export const MAX_STRAIN = 0.1;
+export const TAU = 2 * Math.PI;
 
 export function createWave(medium: Medium, frequency: number, percent: number) {
   const hz = Math.max(MIN_HZ, Math.min(MAX_HZ, frequency));
   const amplitude = Math.max(0, Math.min(100, percent)) / 100;
   const speed = MEDIA[medium].speed;
+  const wavelength = speed === null ? null : speed / hz;
   return {
     hz,
     amplitude,
     period: 1 / hz,
     speed,
-    wavelength: speed === null ? null : speed / hz,
+    wavelength,
+    extent: wavelength === null ? null : 3 * wavelength,
   };
 }
 
 export type Wave = ReturnType<typeof createWave>;
 
-export function waveView(
-  wave: Wave,
-  fixed: number | null,
-  vacuumExtent: number,
-) {
-  const extent =
-    fixed ?? (wave.wavelength === null ? vacuumExtent : 3 * wave.wavelength);
-  return {
-    extent,
-    waveCount: wave.wavelength === null ? null : extent / wave.wavelength,
-  };
+export function compareWavelengths(wave: Wave) {
+  if (wave.speed === null || wave.wavelength === null) return null;
+  const reference = wave.speed / DEFAULT_HZ;
+  const current = wave.wavelength;
+  return { reference, current, extent: Math.max(reference, current) };
 }
 
 export function clampProbe(position: number, extent: number) {
@@ -44,23 +41,14 @@ export function clampProbe(position: number, extent: number) {
 }
 
 /** The one phase convention used for the source, particles and both plots. */
-export function sampleWave(
-  wave: Wave,
-  x: number,
-  time: number,
-  displacementLimit = 1,
-) {
+export function sampleWave(wave: Wave, x: number, time: number) {
   if (wave.wavelength === null) return null;
   const phase = TAU * (time * wave.hz - x / wave.wavelength);
   return {
-    displacement: wave.amplitude * displacementLimit * Math.sin(phase),
+    displacement:
+      ((wave.amplitude * MAX_STRAIN * wave.wavelength) / TAU) * Math.sin(phase),
     compression: wave.amplitude * Math.cos(phase),
   };
-}
-
-export function displacementLimit(wavelength: number, spacing: number) {
-  // Adjacent particles are at least 40% of their equilibrium spacing apart.
-  return Math.min(0.3 * spacing, wavelength / (4 * TAU));
 }
 
 export function advancePhase(
