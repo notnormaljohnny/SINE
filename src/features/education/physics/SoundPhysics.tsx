@@ -5,6 +5,7 @@ import {
   advancePhase,
   clampProbe,
   createWave,
+  DEFAULT_HZ,
   MAX_HZ,
   MEDIA,
   MIN_HZ,
@@ -15,10 +16,10 @@ import {
 
 const initial = {
   medium: 'air' as Medium,
-  frequency: 440,
+  frequency: DEFAULT_HZ,
   amplitude: 65,
   fixed: null as number | null,
-  vacuumExtent: (3 * MEDIA.air.speed) / 440,
+  vacuumExtent: (3 * MEDIA.air.speed) / DEFAULT_HZ,
   probe: 1,
 };
 const number = new Intl.NumberFormat('cs-CZ', { maximumSignificantDigits: 4 });
@@ -281,7 +282,8 @@ export default function SoundPhysics({ active }: { active: boolean }) {
       <p>
         Vyšší frekvence znamená více kmitů za sekundu. Větší amplituda obvykle
         znamená hlasitější zvuk za stejných podmínek. Procenta nastavují sílu
-        modelové vlny.
+        modelové vlny. Rozsah {MIN_HZ}–{MAX_HZ} Hz je zvolený pro názornou
+        simulaci. Zvuk se šíří i při vyšších frekvencích.
       </p>
       <dl className="signal-details" aria-label="Veličiny vlnění">
         <div>

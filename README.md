@@ -73,7 +73,7 @@ Nahrávka je v IndexedDB profilu SINE na originu `app://sine`. Profil vývojové
 
 1. Otevři zabalenou aplikaci bez sítě. Ve **Fyzice zvuku** pozoruj hnědé částice a jejich rysky. Částice se pohybují vodorovně, zhuštění se posouvá doprava.
 2. Pozastav animaci, měň fázi a pohni sondou. Zelené tečky v obou grafech mají stejnou relativní výšku. Nastav amplitudu na 0 % a sleduj vodorovnou nulovou křivku.
-3. Přepni na vodu a ocel. Frekvence a perioda zůstanou stejné. Ve vakuu se zobrazí jen zdroj. Ve vzduchu nastav při 440 Hz pevné měřítko a postupně zvyš frekvenci na 880, 881, 1 000, 1 500 a 2 000 Hz. V běžně širokém okně zůstanou vidět částice i prostorový graf. V úzkém okně se při hustém průběhu mohou skrýt pouze částice. Při extrémním rozsahu se může skrýt i prostorová křivka. Časový graf v místě sondy zůstane dostupný. Použij tlačítko **Vrátit automatické měřítko**.
+3. Přepni na vodu a ocel. Frekvence a perioda zůstanou stejné. Ve vakuu se zobrazí jen zdroj. Ve vzduchu nastav při výchozích 200 Hz pevné měřítko a vyzkoušej 20, 100, 200, 300, 400 a 500 Hz. Simulace používá výukový rozsah 20–500 Hz. Ve velmi úzkém okně se při hustém průběhu mohou skrýt pouze částice. Při extrémním rozsahu se může skrýt i prostorová křivka. Časový graf v místě sondy zůstane dostupný. Použij tlačítko **Vrátit automatické měřítko**.
 4. V úzkém okně změň rychlost, pokračuj v animaci a přepni klávesnicí do rekordéru. Po návratu zkontroluj nastavení a vyzkoušej reset.
 
 ## Ruční ověření nahrávání

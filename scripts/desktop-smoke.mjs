@@ -341,38 +341,61 @@ try {
       };
     })()`);
     const fixedExtent = (await physicsLayout()).extent;
-    for (const [frequency, count] of [
-      [880, 60],
-      [881, 61],
-      [1000, 69],
-      [1500, 103],
-      [2000, 137],
-    ]) {
-      await setWaveFrequency(frequency);
-      assert.deepEqual(await physicsLayout(), {
-        particles: true,
-        plots: 3,
-        extent: fixedExtent,
+    assert.ok(Math.abs(Number(fixedExtent) - 5.145) < 1e-8);
+    const canvasSizes = () =>
+      evaluate(`Array.from(
+      document.querySelectorAll('#physics canvas'),
+      ({ clientWidth, clientHeight, width, height }) => ({
+        css: [clientWidth, clientHeight], backing: [width, height],
+      }),
+    )`);
+    for (const windowWidth of [900, 540, 320, 280]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: windowWidth,
+        height: 760,
+        deviceScaleFactor: 2,
+        mobile: false,
       });
-      assert.equal(await evaluate('window.sinePhysicsColumns'), count);
+      // Wait until the renderer has resized the canvases themselves.
+      await waitFor(async () => {
+        const sizes = await canvasSizes();
+        return (
+          sizes.length === 3 &&
+          sizes.every(
+            ({ css, backing }) =>
+              css[0] === windowWidth - 32 &&
+              backing[0] === css[0] * 2 &&
+              backing[1] === css[1] * 2,
+          )
+        );
+      }, 'Fyzika zvuku neupravila rozměry Canvasu.');
+      console.log(
+        `Canvas fyziky při okně ${windowWidth} px: ${JSON.stringify(await canvasSizes())}`,
+      );
+      for (const [frequency, count] of [
+        [20, 60],
+        [100, 60],
+        [200, 60],
+        [300, 60],
+        [400, 60],
+        [500, 75],
+      ]) {
+        const visible = windowWidth !== 280 || frequency < 500;
+        await setWaveFrequency(frequency);
+        assert.deepEqual(await physicsLayout(), {
+          particles: visible,
+          plots: 3,
+          extent: fixedExtent,
+        });
+        assert.equal(
+          await evaluate('window.sinePhysicsColumns'),
+          visible ? count : 0,
+        );
+      }
     }
-    await send('Emulation.setDeviceMetricsOverride', {
-      width: 320,
-      height: 760,
-      deviceScaleFactor: 2,
-      mobile: false,
-    });
-    await waitFor(
-      async () => !(await physicsLayout()).particles,
-      'Úzké okno nepřepočítalo hustotu částic.',
-    );
-    assert.deepEqual(await physicsLayout(), {
-      particles: false,
-      plots: 3,
-      extent: fixedExtent,
-    });
     await physicsButton('Vrátit automatické měřítko');
     assert.equal((await physicsLayout()).particles, true);
+    assert.ok(Math.abs(Number((await physicsLayout()).extent) - 2.058) < 1e-8);
     await send('Emulation.setDeviceMetricsOverride', {
       width: 900,
       height: 760,
@@ -384,12 +407,12 @@ try {
       medium.value = 'steel';
       medium.dispatchEvent(new Event('change', { bubbles: true }));
       const frequency = document.querySelector('#physics input[type=number]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(frequency, '880');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(frequency, '500');
       frequency.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     assert.match(
       await evaluate("document.querySelector('#physics dl').textContent"),
-      /880 Hz.*5.960 m\/s/,
+      /500 Hz.*5.960 m\/s/,
     );
     assert.match(
       await evaluate(

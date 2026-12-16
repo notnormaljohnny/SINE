@@ -7,7 +7,8 @@ export const MEDIA = {
 
 export type Medium = keyof typeof MEDIA;
 export const MIN_HZ = 20;
-export const MAX_HZ = 2000;
+export const MAX_HZ = 500;
+export const DEFAULT_HZ = 200;
 const TAU = 2 * Math.PI;
 
 export function createWave(medium: Medium, frequency: number, percent: number) {

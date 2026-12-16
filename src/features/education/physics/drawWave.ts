@@ -4,7 +4,9 @@ const LEFT_MARGIN = 44;
 const RIGHT_MARGIN = 18;
 const MIN_CANVAS_WIDTH = 100;
 const PARTICLES_PER_WAVELENGTH = 10;
-const MIN_PARTICLE_SPACING = 3.5;
+// At full compression, particle centers remain at least 75% of this
+// spacing apart. Even the highlighted radius is capped at 32% of spacing.
+const MIN_PARTICLE_SPACING = 3;
 const MAX_PARTICLE_COLUMNS = 180;
 const MIN_CURVE_PIXELS_PER_WAVELENGTH = 12;
 

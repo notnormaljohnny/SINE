@@ -170,16 +170,17 @@ describe('Fyzika zvuku v aplikaci', () => {
   });
 
   it('přepočítá prostředí, frekvenci a polohu sondy a obnoví měřítko', async () => {
-    expect(metrics()).toEqual(['440 Hz', '2,273 ms', '0,7795 m', '343 m/s']);
+    expect(metrics()).toEqual(['200 Hz', '5 ms', '1,715 m', '343 m/s']);
     const frequency = container.querySelector<HTMLInputElement>(
       '#physics input[type=number]',
     )!;
     await select(0, 'steel');
-    expect(metrics().slice(0, 3)).toEqual(['440 Hz', '2,273 ms', '13,55 m']);
+    expect(metrics().slice(0, 3)).toEqual(['200 Hz', '5 ms', '29,8 m']);
     expect(position().valueAsNumber).toBe(1);
     await select(1, 'fixed');
     const extent = position().max;
-    await setInput(frequency, '2000');
+    await setInput(position(), '4');
+    await setInput(frequency, '500');
     await select(0, 'air');
     expect(position().max).toBe(extent);
     expect(
@@ -187,26 +188,27 @@ describe('Fyzika zvuku v aplikaci', () => {
     ).toContain('příliš malé');
     expect(container.querySelectorAll('#physics canvas')).toHaveLength(2);
     await click('Vrátit automatické měřítko');
-    expect(position().valueAsNumber).toBeCloseTo(0.5145);
+    expect(position().valueAsNumber).toBeCloseTo(2.058);
     expect(container.querySelectorAll('#physics canvas')).toHaveLength(3);
     await select(0, 'vacuum');
     expect(metrics()).toEqual([
-      '2 000 Hz',
-      '0,5 ms',
+      '500 Hz',
+      '2 ms',
       'Nedefinovaná',
       'Zvuk se nešíří',
     ]);
     expect(container.querySelectorAll('#physics canvas')).toHaveLength(1);
     expect(position()).toBeNull();
     await click('Obnovit výchozí nastavení');
-    expect(frequency.value).toBe('440');
+    expect(frequency.value).toBe('200');
+    expect(Number(position().max)).toBeCloseTo(5.145);
     expect(position().valueAsNumber).toBe(1);
     expect(frames.size).toBe(1);
   });
 
   it('při pevném měřítku kreslí adaptivní řady a v úzkém okně zachová prostorový graf', async () => {
     await click('Pozastavit animaci');
-    width = 868;
+    width = 288;
     await act(async () => resize());
     await select(1, 'fixed');
     const extent = position().max;
@@ -225,11 +227,12 @@ describe('Fyzika zvuku v aplikaci', () => {
     const columns = () => drawing.arc.mock.calls.filter(([, y]) => y === 33);
     await setInput(amplitude, '100');
     for (const [hz, count] of [
-      [880, 60],
-      [881, 61],
-      [1000, 69],
-      [1500, 103],
-      [2000, 137],
+      [20, 60],
+      [100, 60],
+      [200, 60],
+      [300, 60],
+      [400, 60],
+      [500, 75],
     ]) {
       drawing.arc.mockClear();
       await setInput(frequency, String(hz));
@@ -249,10 +252,10 @@ describe('Fyzika zvuku v aplikaci', () => {
     expect(markers[0][1]).toBeCloseTo(markers[1][1], 10);
     drawing.arc.mockClear();
     await act(async () => highlight.click());
-    expect(columns()).toHaveLength(137);
+    expect(columns()).toHaveLength(75);
     expect(new Set(columns().map(([, , radius]) => radius)).size).toBe(1);
 
-    width = 288;
+    width = 248;
     drawing.arc.mockClear();
     await act(async () => resize());
     expect(highlight.disabled).toBe(true);
@@ -263,6 +266,30 @@ describe('Fyzika zvuku v aplikaci', () => {
     expect(highlight.disabled).toBe(false);
     expect(position().max).not.toBe(extent);
     expect(frames.size).toBe(0);
+  });
+
+  it('omezí zadání mimo rozsah při opuštění pole a synchronizuje oba vstupy', async () => {
+    const field = container.querySelector<HTMLInputElement>(
+      '#physics input[type=number]',
+    )!;
+    const slider =
+      container.querySelector<HTMLInputElement>('#physics-frequency')!;
+    for (const input of [field, slider]) {
+      expect([input.min, input.max, input.value]).toEqual(['20', '500', '200']);
+    }
+    for (const [invalid, previous, clamped] of [
+      ['501', '200', '500'],
+      ['19', '500', '20'],
+    ]) {
+      field.focus();
+      await setInput(field, invalid);
+      expect(field.validity.valid).toBe(false);
+      expect(slider.value).toBe(previous);
+      await act(async () => field.blur());
+      expect([field.value, slider.value]).toEqual([clamped, clamped]);
+    }
+    await setInput(slider, '300');
+    expect(field.value).toBe('300');
   });
 
   it('pozastaví fázi, posune ji ručně a kreslí shodný bod obou grafů', async () => {
@@ -277,7 +304,7 @@ describe('Fyzika zvuku v aplikaci', () => {
       ),
     ];
     const slider = sliders()[2];
-    expect(slider.valueAsNumber).toBe(8);
+    expect(slider.valueAsNumber).toBe(4);
     await setInput(slider, '90');
     expect(slider.valueAsNumber).toBe(90);
     function probeMarkers() {
@@ -300,6 +327,6 @@ describe('Fyzika zvuku v aplikaci', () => {
     step(5000);
     step(5050);
     await click('Pozastavit animaci');
-    expect(sliders()[2].valueAsNumber).toBe(106);
+    expect(sliders()[2].valueAsNumber).toBe(97);
   });
 });
