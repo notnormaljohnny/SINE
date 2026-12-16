@@ -278,8 +278,492 @@ async function checkCharts(evaluate, panel, width) {
   assert.ok(view.plots, `Panel ${panel} nezobrazuje čitelné křivky na bílé.`);
 }
 
+async function clickVisible(evaluate, label) {
+  await evaluate(`Array.from(document.querySelectorAll('button'))
+    .find((button) => !button.closest('[hidden]') && button.textContent.trim() === ${JSON.stringify(label)}).click()`);
+}
+
 try {
   await run(async (evaluate, send) => {
+    await evaluate(`(() => {
+      window.sineEducationLaunches = { audio: 0, microphone: 0 };
+      navigator.mediaDevices.getUserMedia = async () => {
+        window.sineEducationLaunches.microphone++;
+        throw new Error('Lekce spustila mikrofon.');
+      };
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.sineEducationLaunches.audio++;
+        return start.apply(this, args);
+      };
+    })()`);
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#tab-physics').getAttribute('aria-selected')",
+      ),
+      'true',
+    );
+    await clickVisible(evaluate, 'Výuka');
+    const titles = await evaluate(
+      "Array.from(document.querySelectorAll('.education-lessons button'), (button) => button.textContent)",
+    );
+    assert.equal(titles.length, 8);
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 320,
+      height: 760,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    assert.ok(await evaluate('document.documentElement.scrollWidth <= 320'));
+    const seenPresets = new Set();
+    const seenTabs = new Set();
+    for (const [lessonIndex, title] of titles.entries()) {
+      if (lessonIndex === 4) {
+        await send('Emulation.setDeviceMetricsOverride', {
+          width: 900,
+          height: 760,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+      }
+      await clickVisible(evaluate, title);
+      const ids = await evaluate(
+        "Array.from(document.querySelectorAll('.education-experiment button'), (button) => button.id)",
+      );
+      assert.ok(ids.length > 0);
+      for (const id of ids) {
+        await evaluate(
+          `document.getElementById(${JSON.stringify(id)}).click()`,
+        );
+        const tab = await evaluate(
+          "document.querySelector('header [aria-selected=true]').id",
+        );
+        seenTabs.add(tab);
+        if (tab === 'tab-synthesis')
+          seenPresets.add(
+            await evaluate("document.querySelector('#synthesis select').value"),
+          );
+        await clickVisible(evaluate, 'Zpět k lekci');
+        assert.equal(
+          await evaluate(
+            "document.querySelector('#education-lesson-title').textContent",
+          ),
+          title,
+        );
+        assert.equal(await evaluate('document.activeElement.id'), id);
+      }
+      await clickVisible(evaluate, 'Spustit kvíz');
+      assert.match(
+        await evaluate(
+          "document.querySelector('#education-quiz-title').textContent",
+        ),
+        /1 z 4/,
+      );
+      if (lessonIndex === 0) {
+        for (const [index, value] of ['a', 'a', 'c', 'b'].entries()) {
+          const radio = `document.querySelector('.education-module input[value="${value}"]')`;
+          if (index === 0) {
+            await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+            await evaluate(`${radio}.focus()`);
+            const space = {
+              key: ' ',
+              code: 'Space',
+              windowsVirtualKeyCode: 32,
+            };
+            await send('Input.dispatchKeyEvent', {
+              type: 'keyDown',
+              text: ' ',
+              ...space,
+            });
+            await send('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
+            assert.equal(await evaluate(`${radio}.checked`), true);
+            await send('Emulation.setFocusEmulationEnabled', {
+              enabled: false,
+            });
+          } else {
+            await evaluate(`${radio}.click()`);
+          }
+          await clickVisible(evaluate, 'Potvrdit odpověď');
+          await clickVisible(
+            evaluate,
+            index === 3 ? 'Zobrazit výsledek' : 'Další otázka',
+          );
+        }
+        assert.match(
+          await evaluate(
+            "document.querySelector('.education-module').textContent",
+          ),
+          /Správně 3 z 4/,
+        );
+      }
+      await clickVisible(evaluate, 'Přehled lekcí');
+    }
+    assert.deepEqual([...seenTabs].sort(), [
+      'tab-fourier',
+      'tab-physics',
+      'tab-recorder',
+      'tab-synthesis',
+    ]);
+    assert.deepEqual([...seenPresets].sort(), [
+      'beats',
+      'constructive-interference',
+      'destructive-interference',
+      'harmonics',
+      'pure-tone',
+      'square-wave-approximation',
+    ]);
+    assert.deepEqual(await evaluate('window.sineEducationLaunches'), {
+      audio: 0,
+      microphone: 0,
+    });
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.education-module progress').value",
+      ),
+      1,
+    );
+  });
+
+  await run(async (evaluate, send) => {
+    assert.equal(
+      await evaluate(
+        "document.querySelector('[role=tab][aria-selected=true]').id",
+      ),
+      'tab-physics',
+    );
+    for (const width of [320, 900]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 2,
+        mobile: false,
+      });
+      await checkCharts(evaluate, 'physics', width);
+    }
+    const physicsButton = (text) =>
+      evaluate(
+        `Array.from(document.querySelectorAll('#physics button')).find((button) => button.textContent === ${JSON.stringify(text)})?.click()`,
+      );
+    await physicsButton('Spustit animaci');
+    const particles = () =>
+      evaluate("document.querySelector('#physics canvas').toDataURL()");
+    const animated = await particles();
+    await waitFor(
+      async () => (await particles()) !== animated,
+      'Částice se nepohybují.',
+    );
+    await physicsButton('Pozastavit animaci');
+    const stopped = await particles();
+    await delay(120);
+    assert.equal(await particles(), stopped);
+    const setWaveFrequency = (frequency) =>
+      evaluate(`(() => {
+      const field = document.querySelector('#physics input[type=number]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, String(${frequency}));
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    const setMedium = (medium) =>
+      evaluate(`(() => {
+      const field = document.querySelector('#physics select');
+      field.value = '${medium}';
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    const physicsLayout = () =>
+      evaluate(`({
+      columns: window.sinePhysicsPoints,
+      extent: Number(document.querySelector('#physics input[aria-label^="Poloha sondy"]')?.max),
+      lengths: [...document.querySelectorAll('.wavelength-row svg path:first-of-type')]
+        .map((path) => Number(path.getAttribute('d').split(' ').at(-2))),
+    })`);
+    await evaluate(`(() => {
+      const canvas = document.querySelector('#physics canvas');
+      const context = canvas.getContext('2d');
+      const clearRect = context.clearRect;
+      context.clearRect = function (...args) {
+        window.sinePhysicsPoints = [];
+        return clearRect.apply(this, args);
+      };
+      const arc = context.arc;
+      context.arc = function (...args) {
+        if (args[1] === 33) window.sinePhysicsPoints.push([args[0], args[2]]);
+        return arc.apply(this, args);
+      };
+    })()`);
+    const setPhase = (degrees) =>
+      evaluate(`(() => {
+      const field = document.querySelector('#physics input[max="360"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, String(${degrees}));
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await setPhase(0);
+    await setPhase(90);
+    const measurePhysics = () =>
+      evaluate(`({
+      viewport: window.innerWidth,
+      ratio: window.devicePixelRatio,
+      canvases: Array.from(document.querySelectorAll('#physics canvas'),
+        ({ clientWidth, clientHeight, width, height }) => ({
+          css: [clientWidth, clientHeight], backing: [width, height],
+        })),
+    })`);
+    let previousWidth = Infinity;
+    for (const windowWidth of [900, 540, 320, 280]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: windowWidth,
+        height: 760,
+        deviceScaleFactor: 2,
+        mobile: false,
+      });
+      const measurement = await waitFor(async () => {
+        const measured = await measurePhysics();
+        return (
+          measured.canvases.length === 3 &&
+          measured.canvases.every(
+            ({ css, backing }) =>
+              css[0] > 0 &&
+              css[0] < previousWidth &&
+              css[0] <= measured.viewport &&
+              Math.abs(backing[0] - css[0] * measured.ratio) <= 1 &&
+              Math.abs(backing[1] - css[1] * measured.ratio) <= 1,
+          ) &&
+          measured
+        );
+      }, `Fyzika zvuku neupravila rozměry Canvasu v okně ${windowWidth} px.`);
+      console.log(
+        `Canvas fyziky při požadované šířce ${windowWidth} px: ${JSON.stringify(measurement)}`,
+      );
+      const canvasWidth = measurement.canvases[0].css[0];
+      previousWidth = canvasWidth;
+      const plotWidth = canvasWidth - 62;
+      const count = Math.min(60, Math.floor(plotWidth / 3));
+      assert.ok(count >= 50);
+      for (const [medium, speed] of [
+        ['steel', 5960],
+        ['water', 1480],
+        ['air', 343],
+      ]) {
+        await setMedium(medium);
+        for (const frequency of [20, 100, 200, 259, 260, 261, 400, 500]) {
+          await setWaveFrequency(frequency);
+          const { columns, extent, lengths } = await physicsLayout();
+          assert.ok(Math.abs(extent - (3 * speed) / frequency) < 1e-8);
+          assert.equal(columns.length, count);
+          assert.ok(Math.abs(lengths[1] / lengths[0] - 200 / frequency) < 1e-8);
+          assert.equal(Math.max(...lengths), 600);
+          for (const [index, [x, radius]] of columns.entries()) {
+            const fraction = (index + 0.5) / count;
+            const expected =
+              44 +
+              plotWidth *
+                (fraction +
+                  (0.065 / (6 * Math.PI)) *
+                    Math.sin(Math.PI / 2 - 6 * Math.PI * fraction));
+            assert.ok(Math.abs(x - expected) < 1e-6);
+            if (index > 0)
+              assert.ok(
+                x - columns[index - 1][0] > radius + columns[index - 1][1],
+              );
+          }
+        }
+        // Exercise both material-to-air transitions with the same phase.
+        await setMedium('air');
+        assert.equal((await physicsLayout()).columns.length, count);
+      }
+    }
+    for (let frequency = 20; frequency <= 500; frequency += 20) {
+      await setWaveFrequency(frequency);
+      assert.equal(
+        (await physicsLayout()).columns.length,
+        Math.min(60, Math.floor((previousWidth - 62) / 3)),
+      );
+    }
+    await setMedium('vacuum');
+    assert.deepEqual((await physicsLayout()).columns, []);
+    assert.deepEqual((await physicsLayout()).lengths, []);
+    await setMedium('water');
+    assert.ok((await physicsLayout()).columns.length > 0);
+    const highlighted = await physicsLayout();
+    await evaluate(
+      "document.querySelector('#physics .physics-check input').click()",
+    );
+    assert.equal(
+      new Set((await physicsLayout()).columns.map(([, radius]) => radius)).size,
+      1,
+    );
+    assert.ok(
+      new Set(highlighted.columns.map(([, radius]) => radius)).size > 1,
+    );
+    await setPhase(180);
+    assert.notDeepEqual((await physicsLayout()).columns, highlighted.columns);
+    await physicsButton('Spustit animaci');
+    const resumed = await particles();
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 900,
+      height: 760,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
+    await waitFor(
+      async () =>
+        (await physicsLayout()).columns.length === 60 &&
+        (await particles()) !== resumed,
+      'Částice se po obnovení animace a změně velikosti nevykreslily.',
+    );
+    const setCanvasWidth = (width) =>
+      evaluate(`document.querySelectorAll('#physics canvas').forEach(
+        (canvas) => { canvas.style.width = ${JSON.stringify(width)}; }
+      )`);
+    const physicsPixels = () =>
+      evaluate(`Array.from(document.querySelectorAll('#physics canvas'), (canvas) => ({
+        width: canvas.clientWidth,
+        drawn: canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+          .data.some((value, i) => i % 4 === 3 && value > 0),
+      }))`);
+    for (const paused of [false, true]) {
+      if (paused) await physicsButton('Pozastavit animaci');
+      assert.ok((await physicsPixels()).every(({ drawn }) => drawn));
+      await setCanvasWidth('80px');
+      await waitFor(async () => {
+        const pixels = await physicsPixels();
+        return (
+          pixels.length === 2 &&
+          pixels.every(({ width, drawn }) => width === 80 && !drawn)
+        );
+      }, 'Zúžené Canvasy stále zobrazují starý snímek.');
+      assert.match(
+        await evaluate(
+          "document.querySelector('#physics [role=status]').textContent",
+        ),
+        /Rozšiř okno/,
+      );
+      await setWaveFrequency(paused ? 400 : 100);
+      await setCanvasWidth('');
+      await waitFor(async () => {
+        const pixels = await physicsPixels();
+        const { extent } = await physicsLayout();
+        return (
+          pixels.length === 3 &&
+          pixels.every(({ width, drawn }) => width > 100 && drawn) &&
+          Math.abs(extent - (3 * 1480) / (paused ? 400 : 100)) < 1e-8
+        );
+      }, 'Simulace se po rozšíření neobnovila s aktuální frekvencí.');
+      const current = await particles();
+      if (paused) {
+        await evaluate(
+          'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+        );
+        assert.equal(await particles(), current);
+      } else {
+        await waitFor(
+          async () => (await particles()) !== current,
+          'Animace se po rozšíření nehýbe.',
+        );
+      }
+    }
+    await evaluate("document.querySelector('#tab-recorder').click()");
+    await evaluate("document.querySelector('#tab-physics').click()");
+    await physicsButton('Obnovit výchozí nastavení');
+    assert.ok(Math.abs((await physicsLayout()).extent - 5.145) < 1e-8);
+    await evaluate("document.querySelector('#tab-synthesis').click()");
+    const chooseWave = (preset) =>
+      evaluate(`(() => {
+      const field = document.querySelector('#synthesis select');
+      field.value = ${JSON.stringify(preset)};
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    const waveFrequencies = () =>
+      evaluate(
+        "Array.from(document.querySelectorAll('#synthesis input[type=number]'), (input) => input.valueAsNumber)",
+      );
+    await evaluate(`(() => {
+      const original = AudioBufferSourceNode.prototype.start;
+      window.sineTeachingStarts = 0;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.sineTeachingStarts++;
+        return original.apply(this, args);
+      };
+      window.sineRestoreStart = () => { AudioBufferSourceNode.prototype.start = original; };
+    })()`);
+    for (const [id, frequencies] of [
+      ['pure-tone', [440]],
+      ['constructive-interference', [440, 440]],
+      ['destructive-interference', [440, 440]],
+      ['harmonics', [220, 440, 660, 880]],
+      ['square-wave-approximation', [200, 600, 1000, 1400, 1800]],
+      ['beats', [440, 444]],
+    ]) {
+      await chooseWave(id);
+      assert.deepEqual(await waveFrequencies(), frequencies);
+      assert.equal(await evaluate('window.sineTeachingStarts'), 0);
+    }
+    assert.match(
+      await evaluate(
+        "document.querySelector('#synthesis .waveform-axis').textContent",
+      ),
+      /1\s?000 ms/,
+    );
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#synthesis canvas').getAttribute('aria-label')",
+      ),
+      'Obálka výsledného součtu',
+    );
+    for (const width of [320, 900]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 760,
+        deviceScaleFactor: 2,
+        mobile: false,
+      });
+      await checkCharts(evaluate, 'synthesis', width);
+    }
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    assert.equal(
+      await evaluate(`(() => {
+        const summary = document.querySelector('#synthesis summary');
+        summary.focus();
+        return document.activeElement === summary;
+      })()`),
+      true,
+    );
+    const activate = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      text: ' ',
+      ...activate,
+    });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...activate });
+    await waitFor(
+      () => evaluate("document.querySelector('#synthesis details').open"),
+      'Mezerník neotevřel výukové vysvětlení.',
+    );
+    await send('Emulation.setFocusEmulationEnabled', { enabled: false });
+    await evaluate(`(() => {
+      const input = document.querySelectorAll('#synthesis input[type=number]')[1];
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '442');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    assert.deepEqual(await waveFrequencies(), [440, 442]);
+    assert.match(
+      await evaluate(
+        "document.querySelector('#synthesis .synthesis-result').textContent",
+      ),
+      /2 za sekundu/,
+    );
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#synthesis select').selectedOptions[0].textContent",
+      ),
+      'Vlastní nastavení',
+    );
+    assert.equal(await evaluate('window.sineTeachingStarts'), 0);
+    await evaluate('window.sineRestoreStart()');
+    await evaluate("document.querySelector('#tab-recorder').click()");
+    assert.equal(
+      await evaluate("document.querySelector('#physics').hidden"),
+      true,
+    );
+    await send('Emulation.clearDeviceMetricsOverride');
     // Replace only the microphone with four known tones. The packaged
     // renderer still executes its actual capture, worklet and IndexedDB code.
     await evaluate(`(() => {
@@ -317,16 +801,18 @@ try {
     await waitFor(
       () =>
         evaluate(
-          `document.querySelector('#spectrum-title') && !document.querySelector('[aria-live="polite"]') && document.querySelector('.signal-details')?.textContent`,
+          `document.querySelector('#spectrum-title') && !document.querySelector('[aria-live="polite"]') && document.querySelector('#recorder .signal-details')?.textContent`,
         ),
       'PCM se neuložilo.',
     );
     assert.match(
-      await evaluate("document.querySelector('.signal-details').textContent"),
+      await evaluate(
+        "document.querySelector('#recorder .signal-details').textContent",
+      ),
       /Počet kanálů1/,
     );
     const details = await evaluate(`Array.from(
-      document.querySelectorAll('.signal-details dd'),
+      document.querySelectorAll('#recorder .signal-details dd'),
       (item) => item.textContent,
     )`);
     const integer = (text) => Number(text.replace(/[^0-9]/g, ''));
@@ -353,10 +839,11 @@ try {
     })()`);
     assert.equal(
       await evaluate(
-        "document.activeElement.id === 'tab-recorder' && document.activeElement.getAttribute('aria-selected') === 'true'",
+        "document.activeElement.id === 'tab-physics' && document.activeElement.getAttribute('aria-selected') === 'true'",
       ),
       true,
     );
+    await evaluate("document.querySelector('#tab-recorder').click()");
     const probe = await evaluate(`(() => {
       const canvas = document.querySelector('.spectrum canvas');
       const bounds = canvas.getBoundingClientRect();
@@ -577,6 +1064,55 @@ try {
       () => evaluate("Boolean(document.querySelector('#spectrum-title'))"),
       'Nahrávka po restartu chybí.',
     );
+    await evaluate("document.querySelector('#tab-recorder').click()");
+    await evaluate(
+      `localStorage.setItem('sine.desktop.smoke.unrelated', 'preserve')`,
+    );
+    await evaluate("document.querySelector('#tab-physics').click()");
+    await clickVisible(evaluate, 'Výuka');
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.education-module progress').value",
+      ),
+      1,
+    );
+    await clickVisible(evaluate, 'Pokračovat · Jak můžeme změnit zvuk?');
+    assert.match(
+      await evaluate(
+        "document.querySelector('#education-quiz-title').textContent",
+      ),
+      /1 z 4/,
+    );
+    await clickVisible(evaluate, 'Přehled lekcí');
+    await clickVisible(evaluate, 'Resetovat výukový pokrok');
+    await clickVisible(evaluate, 'Zrušit reset');
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.education-module progress').value",
+      ),
+      1,
+    );
+    await clickVisible(evaluate, 'Resetovat výukový pokrok');
+    await clickVisible(evaluate, 'Potvrdit smazání pokroku');
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.education-module progress').value",
+      ),
+      0,
+    );
+    assert.equal(
+      await evaluate("localStorage.getItem('sine.education.progress.v1')"),
+      null,
+    );
+    assert.equal(
+      await evaluate("localStorage.getItem('sine.desktop.smoke.unrelated')"),
+      'preserve',
+    );
+    assert.equal(
+      await evaluate("Boolean(document.querySelector('#spectrum-title'))"),
+      true,
+    );
+    await evaluate("document.querySelector('#tab-recorder').click()");
     await installEqualizerPointer(evaluate);
     await evaluate(`(() => {
       const selector = document.querySelector('.spectrum select');
@@ -697,7 +1233,7 @@ try {
     );
   });
   console.log(
-    'SINE funguje bez sítě: AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
+    'SINE funguje bez sítě: lekce, kvízy, obnova a reset pokroku, fyzikální simulace, výukové předvolby, AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
   );
 } finally {
   await rm(profile, { recursive: true, force: true });

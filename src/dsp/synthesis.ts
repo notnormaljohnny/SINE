@@ -12,8 +12,8 @@ const PEAK_BUDGET = 0.8;
 const PLAY_SECONDS = 2.5;
 const FADE_SECONDS = 0.015;
 
-export function createSynthesis(components: readonly SineComponent[]) {
-  const active = components.filter(
+function activeSines(components: readonly SineComponent[]) {
+  return components.filter(
     ({ enabled, frequency, amplitude, phase }) =>
       enabled &&
       Number.isFinite(frequency) &&
@@ -24,6 +24,33 @@ export function createSynthesis(components: readonly SineComponent[]) {
       amplitude <= 1 &&
       Number.isFinite(phase),
   );
+}
+
+export function beatEnvelope(components: readonly SineComponent[]) {
+  const active = activeSines(components);
+  if (active.length !== 2) return null;
+  const [first, second] = active;
+  const difference = second.frequency - first.frequency;
+  const frequency = Math.abs(difference);
+  // Limit the display to slow pulsations of two nearby tones.
+  if (
+    frequency === 0 ||
+    frequency > Math.min(20, Math.min(first.frequency, second.frequency) / 10)
+  )
+    return null;
+  const initialPhase = ((second.phase - first.phase) * Math.PI) / 180;
+  const amplitude = (time: number) => {
+    const relativePhase = 2 * Math.PI * difference * time + initialPhase;
+    return Math.hypot(
+      first.amplitude + second.amplitude * Math.cos(relativePhase),
+      second.amplitude * Math.sin(relativePhase),
+    );
+  };
+  return { frequency, amplitude };
+}
+
+export function createSynthesis(components: readonly SineComponent[]) {
+  const active = activeSines(components);
   const budget = active.reduce(
     (sum, component) => sum + component.amplitude,
     0,
@@ -33,11 +60,12 @@ export function createSynthesis(components: readonly SineComponent[]) {
     const angularFrequency = 2 * Math.PI * frequency;
     const phaseRadians = ((phase % 360) * Math.PI) / 180;
     return (time: number) =>
-      scale * amplitude * Math.sin(angularFrequency * time + phaseRadians);
+      amplitude * Math.sin(angularFrequency * time + phaseRadians);
   });
-  const sample = (time: number) =>
+  const signal = (time: number) =>
     waves.reduce((sum, wave) => sum + wave(time), 0);
-  return { waves, sample, scale };
+  const sample = (time: number) => scale * signal(time);
+  return { waves, signal, sample, scale };
 }
 
 export function synthesizePcm(synthesis: ReturnType<typeof createSynthesis>) {

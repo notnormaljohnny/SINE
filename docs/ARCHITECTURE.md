@@ -45,7 +45,7 @@ Přehrávač srovnání vytváří jeden zdroj pro aktivní výřez a opakován�
 
 ## Záložky, syntéza a místní úložiště v 0.5.0
 
-Aplikace udržuje nastavení experimentů při změně záložky. Přechod pozastaví přehrávání celé nahrávky nebo ukončí poslech krátkého výřezu či syntézy. Pokud probíhá nahrávání nebo žádost o mikrofon, přechod ji zruší. Samostatné grafy a překryv používají společnou časovou osu. Výpočet syntézy převádí fázi na radiány a pro grafy i PCM používá stejnou sinusovou funkci. Jedno společné zeslabení omezuje součet amplitud na 0,8. Jen přehrávaná ukázka má na obou koncích 15 ms přechod.
+Aplikace udržuje nastavení experimentů při změně záložky. Přechod pozastaví přehrávání celé nahrávky nebo ukončí poslech krátkého výřezu či syntézy. Pokud probíhá nahrávání nebo žádost o mikrofon, přechod ji zruší. Samostatné grafy a překryv používají společnou časovou osu. Výpočet syntézy převádí fázi na radiány a pro grafy i PCM používá stejnou sinusovou funkci. Společné zeslabení omezuje horní odhad špičky při poslechu na 0,8. Jen přehrávaná ukázka má na obou koncích 15 ms přechod.
 
 Úložiště zapisuje jedinou položku se vzorky Float32 a vzorkovací frekvencí. Čtení i změny čekají na dokončení transakce a požadavky v jedné instanci jdou postupně. Stav rekordéru odmítne pozdní načtení po uložení nebo smazání. Chyba zápisu nechá nahrávku v paměti a UI nabízí nový pokus. Vymazání se týká pouze položky nahrávky. Datová vrstva nemá závislost na Reactu. Všechny potřebné soubory se sestavují lokálně pro běh bez internetu z lokálního serveru a pro budoucí zabalení do Electronu.
 
@@ -64,3 +64,40 @@ V živém režimu dva AnalyserNode poskytují časová okna před filtry a na ko
 Limit nahrávky se zvýšil na deset sekund. IndexedDB dál používá stejnou položku se vzorky a vzorkovací frekvencí. Stávající kratší nahrávky nepotřebují migraci.
 
 Společné CSS ponechává rozložení záložek a ovládacích prvků, osy grafů, překryvy pro kurzory a výběr úseku a viditelné zaměření klávesnicí. Grafy používají bílé pozadí a světlé pomocné čáry, barevné křivky rozlišují data.
+
+## Fyzika zvuku v 0.8.0
+
+Výchozí záložka používá modul `features/education/physics`. `waveModel.ts` počítá periodu, vlnovou délku, rozlišení výřezu a harmonickou vlnu nezávisle na Reactu. `SoundPhysics.tsx` drží parametry i společnou fázi zdroje. Jediná smyčka `requestAnimationFrame` kreslí z jednoho okamžiku do tří Canvasů pomocí `drawWave.ts`. Po opuštění záložky nebo skrytí dokumentu se smyčka zastaví. Pokračuje ze zachované fáze. ResizeObserver upravuje rozlišení plátna podle rozměrů a hustoty pixelů.
+
+### Fyzikální model a jednotky
+
+Ustálená harmonická podélná vlna v homogenním prostředí vychází z frekvence `f` v hertzích a rychlosti šíření `v` v metrech za sekundu. Perioda `T = 1/f` je v sekundách. Vlnová délka `λ = v/f` a rovnovážná poloha `x` jsou v metrech. Úhlová frekvence `ω = 2πf` je v rad/s a vlnové číslo `k = 2π/λ` v rad/m. Volíme fázi `θ = ωt − kx`, kde `t` je modelový čas v sekundách. Body stejné fáze se pohybují doprava rychlostí `ω/k = λf`. Modelový čas běží 500×, 1 000× nebo 2 000× pomaleji než čas obrazovky. Změny parametrů přepočítají ustálenou vlnu při zachované fázi zdroje.
+
+Ovladač amplitudy v procentech určuje bezrozměrné `a = procenta / 100`. Pro názorné zobrazení volíme maximální modelovou deformaci `εmax = 0,1` a `ε = a × εmax`. Jde o výukové zvětšení. Podélná výchylka je `ξ(x,t) = (ε/k) sin θ` v modelových metrech a poloha bodu `X = x + ξ`. Používáme tytéž hodnoty v metrech pro mapování bodů a prostoru. Normalizovaná komprese v grafu je `C = a cos θ = −(∂ξ/∂x)/εmax`. V tekutinách lineární vztah `p′ = −B ∂ξ/∂x` spojuje kompresi s odchylkou tlaku. `B` je objemový modul v pascalech. Ve vzduchu a vodě graf označujeme jako relativní tlak, v oceli jako relativní podélnou kompresi. Graf má bezrozměrnou osu od −1 do +1 a amplitudu nekalibrujeme v Pa, dB ani W/m². Maximu tlaku odpovídá největší záporný gradient výchylky. Krajní výchylka nastává o čtvrt periody jinde.
+
+Z derivace `∂X/∂x = 1 − ε cos θ ≥ 0,9` plyne zachování pořadí bodů. V jedné řadě jsou středy od sebe alespoň 90 % rovnovážného rozestupu. Dva největší symboly mají dohromady poloměry nejvýše 64 % rozestupu. Tato podmínka brání překryvu i při maximální modelové kompresi. Nulová amplituda znamená nulovou výchylku a kompresi.
+
+### Prostorová geometrie a sonda
+
+Automatický výřez má vždy `L = 3λ`. Obě prostorové vizualizace převádějí metry na pixely lineárně jako `x_px = levýOkraj + x × šířkaGrafu / L`. Pro animované body se dosazuje `X`. Preferovaná mřížka má 60 sloupců a tři řady. Rozestup 3 CSS px může počet sloupců deterministicky snížit podle šířky. Pod 24 čitelných sloupců se zobrazí výzva k rozšíření okna a na dostatečně širokém Canvasu zůstává prostorový graf. Index sloupce identifikuje reprezentativní vzorek spojitého prostředí. Při změně `L` se změní jeho rovnovážná souřadnice v metrech. Grafické indexy nesledují skutečné molekuly v neměnném objemu.
+
+Virtuální sonda má jednu polohu v modelových metrech. Při zmenšení rozsahu se případně omezí na jeho konec. Časová křivka analyticky ukazuje poslední tři periody při aktuálních parametrech. Identický modelový vzorek tvoří její pravý bod a bod na prostorové křivce. Srovnávací graf kreslí vždy jednu periodu aktuální a referenční vlny při 200 Hz. Obě mají společnou lineární osu od nuly k delší vlnové délce a jednotnou schematickou výšku. Poměr jejich šířek je `λ / λref = 200 / f`. Porovnání je statické.
+
+### Referenční údaje a předpoklady
+
+- Harmonický průběh, směr postupné vlny, vztahy mezi `v`, `ω`, `k` a `λ` a čtvrtperiodový posun výchylky vůči tlaku popisuje [OpenStax University Physics 17.1](https://openstax.org/books/university-physics-volume-1/pages/17-1-sound-waves). Znaménko vztahu mezi tlakem a změnou objemu vychází z objemového modulu v [OpenStax 17.3](https://openstax.org/books/university-physics-volume-1/pages/17-3-sound-intensity).
+- Vzduch při 20 °C používá 343 m/s, sladká voda při 20 °C 1 480 m/s a podélná objemová vlna v oceli referenčně 5 960 m/s. Hodnoty vycházejí z rovnice 17.7 a tabulky 17.1 v [OpenStax 17.2](https://openstax.org/books/university-physics-volume-1/pages/17-2-speed-of-sound). Rychlost vody závisí mimo jiné na teplotě a složení, rychlost v oceli na slitině a zpracování. Rozsahy u různých druhů oceli uvádí [KARL DEUTSCH](https://www.karldeutsch.de/ndt-knowledge/basic-knowledge/basic-knowledge-about-ultrasonic-testing/?lang=en).
+
+Výukový rozsah je 20–500 Hz s výchozí hodnotou 200 Hz. Prostředí jsou samostatné homogenní modely bez přechodových jevů, srážek molekul, tepelného pohybu, útlumu, odrazů a lomu. Vakuum zobrazuje pouze kmitající zdroj. Simulace běží bez mikrofonu, zvukového výstupu a síťového načítání zdrojů.
+
+## Výukové experimenty v 0.8.0
+
+`features/education/wavePresets.ts` ukládá šest předvoleb pod stálými identifikátory. Po zvolení se parametry zkopírují do jediného stavu syntézy. Ruční úprava odpojí popis původního experimentu. Změna předvolby také zastaví případný poslech. Nativní rozbalovací vysvětlivky v jednotlivých nástrojích sdílejí komponentu `LearningNote`.
+
+Graf používá matematický součet bez úpravy pro poslech. PCM vychází ze stejného součtu se společným ochranným zeslabením a krátkými přechody. Krátký pohled pokrývá tři periody nejnižšího aktivního tónu, dlouhý jednu sekundu. U dvou nenulových blízkých tónů je frekvence rázů absolutní rozdíl frekvencí. Horní a dolní obálka se počítá z amplitud obou tónů a jejich okamžitého rozdílu fází. Husté stopy místo spojování jednotlivých bodů kreslí rozsah vzorků v každém sloupci. Obdélníkový průběh je omezená aproximace pěti lichými harmonickými a zachovává překmity.
+
+### Lekce, kvízy a místní pokrok
+
+`lessonCatalog.ts` obsahuje české lekce, pokyny k pokusům, očekávaná pozorování, otázky a stabilní identifikátory. Cíl pokusu je typovaný odkaz do existujícího nástroje. `App.tsx` drží místo návratu a při návratu obnoví zaměření tlačítka. Přechod může přednastavit syntézu. Nahrávání i poslech vyžadují vlastní uživatelskou akci. Simulace se při otevření výuky pozastaví.
+
+`LessonQuiz.tsx` potvrzuje jednu odpověď najednou a vysvětluje výsledek. `learningProgress.ts` ukládá jen stav lekcí pod verzovaným klíčem `sine.education.progress.v1` v localStorage. Stav nahrávky nadále patří do IndexedDB. Při nepřístupném úložišti zůstává pokrok dostupný v paměti běžící aplikace. Podrobnosti a ověřené odborné zdroje uvádí [dokumentace výuky](EDUCATION.md).

@@ -1,3 +1,4 @@
+import LearningNote from '../education/LearningNote';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PlaybackPosition } from '../../audio/playback';
 import type { EqualizerTaps } from '../../audio/playbackEqualizer';
@@ -603,7 +604,9 @@ export default function Spectrum({
 
   return (
     <section className="spectrum" aria-labelledby="spectrum-title">
-      <h3 id="spectrum-title">Frekvenční spektrum</h3>
+      <h3 id="spectrum-title" tabIndex={-1}>
+        Frekvenční spektrum
+      </h3>
       {view && analyzer && maxHz > MIN_HZ ? (
         <figure className="waveform">
           <figcaption>
@@ -775,15 +778,32 @@ export default function Spectrum({
       ) : (
         <p>V tomto pásmu není k dispozici platné spektrum.</p>
       )}
-      <p>
-        Frekvence říká, kolikrát za sekundu se kmit opakuje. Měří se v hertzech
-        (Hz). Časový graf ukazuje, jak se zvuk mění v čase. Fourierova
-        transformace z krátkého úseku určí, jak silně jsou v něm zastoupené
-        jednotlivé frekvence. Velmi blízké frekvence může krátký úsek slít do
-        jedné špičky. Při řeči kmitají hlasivky a dutiny úst a nosu zdůrazňují
-        různé složky, takže ve spektru vidíme více frekvencí. Tón 440 Hz vytvoří
-        výraznou špičku poblíž 440 Hz.
-      </p>
+      <LearningNote topic="Frekvenční spektrum">
+        <p>
+          Časový graf ukazuje, jak se signál mění v čase. Spektrum ukazuje, jaké
+          frekvence jsou ve zvuku zastoupené. Nízké frekvence odpovídají
+          pomalejším kmitům a hlubším čistým tónům. Vysoké frekvence odpovídají
+          rychlejším kmitům a vyšším čistým tónům.
+        </p>
+        <p>
+          Výrazný vrchol označuje silnější frekvenční složku v daném krátkém
+          úseku. Hlas má obvykle více vrcholů. Stupnice dBFS porovnává úroveň
+          signálu s digitálním maximem 0 dBFS. Hlasitost v místnosti závisí také
+          na přehrávání a prostředí.
+        </p>
+      </LearningNote>
+      <LearningNote topic="Ekvalizér">
+        <p>
+          Přidáním basů zvýrazníš hluboké složky, změnou středů ovlivníš
+          například oblast hlasu a ubráním výšek můžeš potlačit sykavky.
+          Předvolby Pod vodou, Vysílačka a Telefon jsou výukové zvukové efekty.
+        </p>
+        <p>
+          Spektrum ukazuje složení zvuku. Charakteristika ekvalizéru ukazuje, o
+          kolik filtr každou frekvenci zesílí nebo zeslabí. Pro Fourierův
+          rozklad se stále používá původní uložená nahrávka.
+        </p>
+      </LearningNote>
     </section>
   );
 }

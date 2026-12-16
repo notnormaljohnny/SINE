@@ -466,3 +466,140 @@ button {
 .eq-legend span {
   font-weight: 700;
 }
+
+.physics-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+  margin-block: 0.75rem;
+}
+
+.physics-controls label {
+  display: grid;
+  align-self: center;
+  gap: 0.15rem;
+}
+
+.physics-controls .physics-check {
+  display: flex;
+  align-items: center;
+}
+
+.physics-controls input[type='number'] {
+  max-width: 7rem;
+}
+
+.physics-controls input[type='range'] {
+  width: min(13rem, 100%);
+}
+
+.physics-figure {
+  margin: 1.25rem 0;
+}
+
+.physics-figure figcaption {
+  font-weight: 650;
+}
+
+.physics-figure canvas {
+  display: block;
+  width: 100%;
+  height: 9rem;
+  background: #fff;
+}
+
+.physics-figure p {
+  max-width: 65ch;
+  margin: 0.25rem 0 0;
+  color: #444;
+}
+
+.learning-note,
+.wave-experiment {
+  margin-block: 0.75rem;
+  max-width: 65ch;
+}
+
+.learning-note summary {
+  cursor: pointer;
+}
+
+.learning-note p,
+.wave-experiment p {
+  margin-block: 0.5rem;
+}
+
+.synthesis-result > label {
+  display: block;
+  margin-block: 0.5rem;
+}
+
+.synthesis select {
+  max-width: 100%;
+}
+
+.wavelength-row {
+  margin-block-start: 0.5rem;
+}
+
+.wavelength-row svg {
+  display: block;
+  width: 100%;
+  height: 3.5rem;
+}
+
+.education-module {
+  max-width: 70ch;
+  margin-block: 1.25rem;
+}
+
+.education-module progress {
+  display: block;
+  width: min(100%, 20rem);
+}
+
+.education-lessons li,
+.education-experiment,
+.education-return {
+  margin-block: 1rem;
+}
+
+.education-lessons li p {
+  margin-block: 0.25rem;
+}
+
+.education-experiment h5 {
+  margin-block: 0.5rem;
+  font-size: 1rem;
+}
+
+.education-experiment details {
+  margin-block-start: 0.75rem;
+}
+
+.education-answer {
+  display: block;
+  margin-block: 0.5rem;
+}
+
+.education-module fieldset {
+  margin: 0 0 0.75rem;
+  min-inline-size: 0;
+}
+
+.education-example {
+  width: min(100%, 24rem);
+  margin: 1rem 0;
+}
+
+.education-example svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.education-reset {
+  border-inline-start: 3px solid #777;
+  padding-inline-start: 1rem;
+}

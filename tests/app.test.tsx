@@ -7,6 +7,7 @@ test('zobrazuje verzi a funkční navigaci k nahrávání', () => {
   const page = renderToStaticMarkup(<App />);
   expect(page).toContain('<h1>SINE</h1>');
   expect(page).toContain(`Vývojová verze ${version}`);
+  expect(page).toContain('aria-controls="physics"');
   expect(page).toContain('aria-controls="recorder"');
   expect(page).toContain('aria-controls="fourier"');
   expect(page).toContain('aria-controls="synthesis"');

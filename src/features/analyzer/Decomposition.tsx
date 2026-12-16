@@ -1,3 +1,4 @@
+import LearningNote from '../education/LearningNote';
 import { useMemo, useState } from 'react';
 import WavePlot, { WAVE_COLORS } from '../../components/WavePlot';
 import {
@@ -301,17 +302,19 @@ export default function Decomposition({
           znovu.
         </p>
       )}
-      <p>
-        Graf původního úseku i FFT vycházejí ze stejných vzorků. Hannovo okno
-        ztlumí okraje úseku a doplnění nul zahustí frekvenční mřížku. Schopnost
-        rozlišit blízké tóny určuje hlavně skutečná délka úseku.
-      </p>
-      <p>
-        Aproximace sčítá vybrané FFT složky signálu po Hannově oknování. Z
-        blízkých špiček vybíráme jednu. Hlas má více složek, které se v čase
-        mění, proto může součet znít tišeji nebo mít jinou barvu. Oba výřezy při
-        poslechu používají stejné nastavení hlasitosti a krátké změkčení hran.
-      </p>
+      <LearningNote topic="Fourierův rozklad">
+        <p>
+          Ve vybraném kousku nahrávky hledáme výrazné sinusové složky. Každá má
+          svou frekvenci, amplitudu a fázi. Při zapínání a vypínání složek měníš
+          vlny, které se sečtou do výsledného průběhu.
+        </p>
+        <p>
+          Součet je aproximace. Aplikace vybere jen některé výrazné složky. Při
+          výpočtu FFT navíc Hannovo okno zeslabí okraje úseku. Schopnost
+          rozlišit blízké tóny závisí hlavně na délce skutečného úseku. Obě
+          ukázky mají při poslechu stejné nastavení hlasitosti a změkčené hrany.
+        </p>
+      </LearningNote>
     </section>
   );
 }

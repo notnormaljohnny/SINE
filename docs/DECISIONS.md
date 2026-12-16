@@ -38,3 +38,14 @@
 1. **Deset sekund mono PCM.** Limitu dosáhne AudioWorklet počtem nasbíraných vzorků. MediaRecorder se zastaví časovačem a dekódované PCM se omezí podle skutečné vzorkovací frekvence. Schéma IndexedDB zůstává kompatibilní se staršími nahrávkami.
 2. **Grafický ekvalizér v rekordéru.** Jeden přehrávací řetězec s aktualizovatelnými biquady umožňuje měnit EQ bez restartu zvuku. Živé spektrum se měří před filtry a za ochranou hlasitosti. V klidu se filtruje jen vybraný výřez. Upravené vzorky aplikace neukládá.
 3. **Vykreslení od 20 Hz.** Hranice datové oblasti je 20 Hz. Křivka začíná interpolací mezi sousedními biny a sonda nadále ukazuje data vybraného FFT binu.
+
+## SINE-008A
+
+1. **Jeden analytický model a jedna fáze.** Výuková ilustrace sdílí okamžik mezi částicemi, prostorovým grafem a časovým grafem. Časová křivka se po změně parametrů přepočítá z modelu.
+2. **Pevná pravidla zobrazení.** Automatický rozsah obsahuje tři vlnové délky, pevný je v metrech. Příliš husté vlny skryjeme s vysvětlením. Panel respektuje omezení pohybu systému a drží stav pouze v otevřené aplikaci.
+3. **Záložky podle identifikátoru.** Aktivní panel i přechod z Fourierova rozkladu se řídí názvem. Pořadí tabulátoru a šipky vycházejí z jediného seznamu záložek.
+
+## SINE-008B
+
+1. **Výukové předvolby v existující syntéze.** Stabilní identifikátor spojuje parametry se stručným pokusem. Nastavení se po načtení upravuje stejnými ovladači jako ruční syntéza. Lekce mohou později použít stejnou definici.
+2. **Samostatné měřítko času a ochrana poslechu.** Dlouhý pohled ukazuje obálku dvojice blízkých tónů. U ostatních hustých průběhů ukazuje rozsah po sloupcích. Společný ochranný násobek patří pouze do poslechu.
