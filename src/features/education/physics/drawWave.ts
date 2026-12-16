@@ -1,9 +1,31 @@
-import {
-  displacementLimit,
-  PARTICLE_INTERVALS,
-  sampleWave,
-  type Wave,
-} from './waveModel';
+import { displacementLimit, sampleWave, type Wave } from './waveModel';
+
+const LEFT_MARGIN = 44;
+const RIGHT_MARGIN = 18;
+const MIN_CANVAS_WIDTH = 100;
+const PARTICLES_PER_WAVELENGTH = 10;
+const MIN_PARTICLE_SPACING = 3.5;
+const MAX_PARTICLE_COLUMNS = 180;
+const MIN_CURVE_PIXELS_PER_WAVELENGTH = 12;
+
+export function waveRenderLayout(
+  waveCount: number | null,
+  canvasWidth: number,
+) {
+  if (waveCount === null || canvasWidth < MIN_CANVAS_WIDTH)
+    return { particleColumns: 0, spatialCurve: false };
+  const plotWidth = canvasWidth - LEFT_MARGIN - RIGHT_MARGIN;
+  const capacity = Math.min(
+    MAX_PARTICLE_COLUMNS,
+    Math.floor(plotWidth / MIN_PARTICLE_SPACING),
+  );
+  const minimum = Math.ceil(waveCount * PARTICLES_PER_WAVELENGTH - 1e-9);
+  return {
+    particleColumns:
+      minimum <= capacity ? Math.min(capacity, Math.max(60, minimum)) : 0,
+    spatialCurve: waveCount * MIN_CURVE_PIXELS_PER_WAVELENGTH <= plotWidth,
+  };
+}
 
 const pressure = '#075a9c';
 const probeColor = '#176653';
@@ -17,13 +39,13 @@ function prepare(canvas: HTMLCanvasElement) {
   const pixelsX = Math.round(width * ratio);
   const pixelsY = Math.round(height * ratio);
   const context = canvas.getContext('2d');
-  if (!context || width < 100 || height < 60) return;
+  if (!context || width < MIN_CANVAS_WIDTH || height < 60) return;
   if (canvas.width !== pixelsX) canvas.width = pixelsX;
   if (canvas.height !== pixelsY) canvas.height = pixelsY;
   context.setTransform(pixelsX / width, 0, 0, pixelsY / height, 0, 0);
   context.clearRect(0, 0, width, height);
   context.font = '12px system-ui, sans-serif';
-  return { context, left: 44, right: width - 18, height };
+  return { context, left: LEFT_MARGIN, right: width - RIGHT_MARGIN, height };
 }
 
 function line(
@@ -58,7 +80,7 @@ export function drawParticles(
   canvas: HTMLCanvasElement,
   wave: Wave,
   extent: number,
-  resolved: boolean,
+  particleColumns: number,
   probe: number,
   time: number,
   highlight: boolean,
@@ -80,16 +102,20 @@ export function drawParticles(
   const marker = left + probe * scale;
   line(context, probeColor, marker, 12, marker, axis);
   dot(context, probeColor, marker, 12, 4);
-  if (!resolved) return;
+  if (particleColumns === 0) return;
 
-  const spacing = extent / PARTICLE_INTERVALS;
+  const spacing = extent / particleColumns;
   const limit = displacementLimit(wave.wavelength, spacing);
-  const radius = Math.max(0.7, Math.min(2, spacing * scale * 0.18));
-  for (let column = 0; column < PARTICLE_INTERVALS; column++) {
+  const spacingPixels = spacing * scale;
+  const radius = Math.min(2, spacingPixels * 0.2);
+  const trackedRadius = Math.min(3, spacingPixels * 0.32);
+  const trackedColumns = [0.18, 0.5, 0.78].map((fraction) =>
+    Math.floor(particleColumns * fraction),
+  );
+  for (let column = 0; column < particleColumns; column++) {
     const x = (column + 0.5) * spacing;
     const sampled = sampleWave(wave, x, time, limit)!;
-    const follow =
-      highlight && (column === 10 || column === 29 || column === 46);
+    const follow = highlight && trackedColumns.includes(column);
     for (let row = 0; row < 3; row++) {
       const y = 33 + (row * (height - 72)) / 2;
       if (follow) {
@@ -101,7 +127,7 @@ export function drawParticles(
         follow ? tracked : '#505862',
         left + (x + sampled.displacement) * scale,
         y,
-        follow ? radius + 1 : radius,
+        follow ? trackedRadius : radius,
       );
     }
   }

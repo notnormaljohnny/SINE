@@ -1,6 +1,6 @@
 import LearningNote from '../LearningNote';
 import { useEffect, useRef, useState } from 'react';
-import { drawParticles, drawSignal } from './drawWave';
+import { drawParticles, drawSignal, waveRenderLayout } from './drawWave';
 import {
   advancePhase,
   clampProbe,
@@ -32,6 +32,7 @@ export default function SoundPhysics({ active }: { active: boolean }) {
   const [slowdown, setSlowdown] = useState(1000);
   const [highlight, setHighlight] = useState(true);
   const [phaseDegrees, setPhaseDegrees] = useState(0);
+  const [canvasWidth, setCanvasWidth] = useState(0);
   const phase = useRef(0);
   const particleCanvas = useRef<HTMLCanvasElement>(null);
   const spaceCanvas = useRef<HTMLCanvasElement>(null);
@@ -39,7 +40,11 @@ export default function SoundPhysics({ active }: { active: boolean }) {
 
   const { medium, frequency, amplitude, fixed, vacuumExtent } = settings;
   const wave = createWave(medium, frequency, amplitude);
-  const { extent, resolved } = waveView(wave, fixed, vacuumExtent);
+  const { extent, waveCount } = waveView(wave, fixed, vacuumExtent);
+  const { particleColumns, spatialCurve } = waveRenderLayout(
+    waveCount,
+    canvasWidth,
+  );
   const probe = settings.probe;
   const vacuum = medium === 'vacuum';
   const quantity = medium === 'steel' ? 'relativní komprese' : 'relativní tlak';
@@ -77,18 +82,18 @@ export default function SoundPhysics({ active }: { active: boolean }) {
     let frame: number | undefined;
     let last: number | undefined;
 
-    function draw() {
+    const draw = () => {
+      if (particles.clientWidth !== canvasWidth) return;
       const time = phase.current * wave.period;
-      if (particles)
-        drawParticles(
-          particles,
-          wave,
-          extent,
-          resolved,
-          probe,
-          time,
-          highlight,
-        );
+      drawParticles(
+        particles,
+        wave,
+        extent,
+        particleColumns,
+        probe,
+        time,
+        highlight,
+      );
       if (space)
         drawSignal(
           space,
@@ -110,7 +115,7 @@ export default function SoundPhysics({ active }: { active: boolean }) {
           true,
         );
       }
-    }
+    };
 
     function tick(timestamp: number) {
       if (last !== undefined)
@@ -134,11 +139,18 @@ export default function SoundPhysics({ active }: { active: boolean }) {
       if (running) frame = requestAnimationFrame(tick);
     }
 
-    const observer = new ResizeObserver(draw);
+    const resize = () => {
+      const width = particles.clientWidth;
+      if (width !== canvasWidth) setCanvasWidth(width);
+      else if (!document.hidden) draw();
+    };
+
+    const observer = new ResizeObserver(resize);
     observer.observe(particles);
     if (space) observer.observe(space);
     if (timePlot) observer.observe(timePlot);
     document.addEventListener('visibilitychange', syncVisibility);
+    setCanvasWidth(particles.clientWidth);
     syncVisibility();
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
@@ -152,7 +164,9 @@ export default function SoundPhysics({ active }: { active: boolean }) {
     amplitude,
     probe,
     extent,
-    resolved,
+    canvasWidth,
+    particleColumns,
+    spatialCurve,
     running,
     slowdown,
     highlight,
@@ -328,7 +342,7 @@ export default function SoundPhysics({ active }: { active: boolean }) {
           <input
             type="checkbox"
             checked={highlight}
-            disabled={!resolved}
+            disabled={!particleColumns}
             onChange={(event) => setHighlight(event.currentTarget.checked)}
           />
           Zvýraznit částice
@@ -367,14 +381,16 @@ export default function SoundPhysics({ active }: { active: boolean }) {
           aria-label={
             vacuum
               ? 'Kmitající membrána ve vakuu bez částic'
-              : 'Vodorovné kmity částic a poloha sondy'
+              : particleColumns
+                ? 'Vodorovné kmity částic a poloha sondy'
+                : 'Membrána a poloha sondy'
           }
         />
         <p>
           {vacuum
             ? 'Membrána kmitá vodorovně.'
             : 'Směr šíření od membrány doprava →'}
-          {resolved &&
+          {particleColumns > 0 &&
             highlight &&
             ' Hnědé částice kmitají kolem vyznačených rovnovážných poloh.'}
         </p>
@@ -412,16 +428,19 @@ export default function SoundPhysics({ active }: { active: boolean }) {
               ? 'Automatické měřítko ukazuje tři vlnové délky.'
               : 'Pevné měřítko ponechává stejnou vzdálenost při změně frekvence nebo prostředí.'}
           </p>
-          {!resolved && (
+          {canvasWidth > 0 && (!particleColumns || !spatialCurve) && (
             <p role="status">
-              V tomto měřítku je na zobrazení příliš mnoho vln. Částice a
-              prostorový graf se skryly.{' '}
-              <button type="button" onClick={() => update({ fixed: null })}>
-                Vrátit automatické měřítko
-              </button>
+              {!particleColumns && !spatialCurve
+                ? 'V tomto měřítku jsou vlny příliš malé pro zobrazení částic i prostorové křivky.'
+                : 'Částice jsou v tomto měřítku příliš blízko u sebe. Průběh vlny vidíš v prostorovém grafu.'}{' '}
+              {fixed !== null && (
+                <button type="button" onClick={() => update({ fixed: null })}>
+                  Vrátit automatické měřítko
+                </button>
+              )}
             </p>
           )}
-          {resolved && (
+          {spatialCurve && (
             <figure className="physics-figure">
               <figcaption>Prostorový graf · {quantity}</figcaption>
               <canvas
@@ -448,8 +467,10 @@ export default function SoundPhysics({ active }: { active: boolean }) {
             />
             <p>
               Graf ukazuje změnu v jednom místě během času. Zelená tečka vpravo
-              ukazuje stejnou okamžitou hodnotu jako zelená značka v prostorovém
-              grafu. Křivka vychází z aktuálního nastavení modelu.
+              ukazuje okamžitou hodnotu sondy.
+              {spatialCurve &&
+                ' Stejnou hodnotu označuje zelená značka v prostorovém grafu.'}{' '}
+              Křivka vychází z aktuálního nastavení modelu.
             </p>
           </figure>
         </>

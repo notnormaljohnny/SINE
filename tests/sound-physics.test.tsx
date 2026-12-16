@@ -7,6 +7,8 @@ import App from '../src/App';
 describe('Fyzika zvuku v aplikaci', () => {
   let root: Root;
   let container: HTMLDivElement;
+  let width: number;
+  let resize: () => void;
   let frames: Map<number, FrameRequestCallback>;
   const drawing = {
     setTransform: vi.fn(),
@@ -68,6 +70,7 @@ describe('Fyzika zvuku v aplikaci', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    width = 400;
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     let next = 0;
     frames = new Map();
@@ -79,14 +82,19 @@ describe('Fyzika zvuku v aplikaci', () => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
         observe() {}
         disconnect = disconnect;
       },
     );
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-    vi.spyOn(HTMLCanvasElement.prototype, 'clientWidth', 'get').mockReturnValue(
-      400,
-    );
+    vi.spyOn(
+      HTMLCanvasElement.prototype,
+      'clientWidth',
+      'get',
+    ).mockImplementation(() => width);
     vi.spyOn(
       HTMLCanvasElement.prototype,
       'clientHeight',
@@ -176,7 +184,7 @@ describe('Fyzika zvuku v aplikaci', () => {
     expect(position().max).toBe(extent);
     expect(
       container.querySelector('#physics [role=status]')?.textContent,
-    ).toContain('příliš mnoho vln');
+    ).toContain('příliš malé');
     expect(container.querySelectorAll('#physics canvas')).toHaveLength(2);
     await click('Vrátit automatické měřítko');
     expect(position().valueAsNumber).toBeCloseTo(0.5145);
@@ -194,6 +202,67 @@ describe('Fyzika zvuku v aplikaci', () => {
     expect(frequency.value).toBe('440');
     expect(position().valueAsNumber).toBe(1);
     expect(frames.size).toBe(1);
+  });
+
+  it('při pevném měřítku kreslí adaptivní řady a v úzkém okně zachová prostorový graf', async () => {
+    await click('Pozastavit animaci');
+    width = 868;
+    await act(async () => resize());
+    await select(1, 'fixed');
+    const extent = position().max;
+    const frequency = container.querySelector<HTMLInputElement>(
+      '#physics input[type=number]',
+    )!;
+    const amplitude = container.querySelector<HTMLInputElement>(
+      '#physics input[max="100"]',
+    )!;
+    const phase = container.querySelector<HTMLInputElement>(
+      '#physics input[max="360"]',
+    )!;
+    const highlight = container.querySelector<HTMLInputElement>(
+      '#physics .physics-check input',
+    )!;
+    const columns = () => drawing.arc.mock.calls.filter(([, y]) => y === 33);
+    await setInput(amplitude, '100');
+    for (const [hz, count] of [
+      [880, 60],
+      [881, 61],
+      [1000, 69],
+      [1500, 103],
+      [2000, 137],
+    ]) {
+      drawing.arc.mockClear();
+      await setInput(frequency, String(hz));
+      expect(columns()).toHaveLength(count);
+      expect(position().max).toBe(extent);
+      expect(container.querySelectorAll('#physics canvas')).toHaveLength(3);
+    }
+    const before = columns().map(([x]) => x as number);
+    drawing.arc.mockClear();
+    await setInput(phase, '90');
+    const after = columns().map(([x]) => x as number);
+    expect(after).toHaveLength(before.length);
+    expect(after).not.toEqual(before);
+    for (let i = 1; i < after.length; i++)
+      expect(after[i]).toBeGreaterThan(after[i - 1]);
+    const markers = drawing.arc.mock.calls.slice(-2);
+    expect(markers[0][1]).toBeCloseTo(markers[1][1], 10);
+    drawing.arc.mockClear();
+    await act(async () => highlight.click());
+    expect(columns()).toHaveLength(137);
+    expect(new Set(columns().map(([, , radius]) => radius)).size).toBe(1);
+
+    width = 288;
+    drawing.arc.mockClear();
+    await act(async () => resize());
+    expect(highlight.disabled).toBe(true);
+    expect(columns()).toHaveLength(0);
+    expect(container.querySelectorAll('#physics canvas')).toHaveLength(3);
+    expect(position().max).toBe(extent);
+    await click('Vrátit automatické měřítko');
+    expect(highlight.disabled).toBe(false);
+    expect(position().max).not.toBe(extent);
+    expect(frames.size).toBe(0);
   });
 
   it('pozastaví fázi, posune ji ručně a kreslí shodný bod obou grafů', async () => {

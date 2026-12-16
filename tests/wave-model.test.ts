@@ -1,3 +1,4 @@
+import { waveRenderLayout } from '../src/features/education/physics/drawWave';
 import { describe, expect, it } from 'vitest';
 import {
   advancePhase,
@@ -20,7 +21,14 @@ describe('model podélné vlny', () => {
     expect(wave.wavelength! * wave.hz).toBeCloseTo(speed);
     const automatic = waveView(wave, null, 2);
     expect(automatic.extent).toBeCloseTo(wave.wavelength! * 3);
-    expect(automatic.resolved).toBe(true);
+    expect(automatic.waveCount).toBeCloseTo(3);
+    for (let frequency = 20; frequency <= 2000; frequency++) {
+      const view = waveView(createWave(medium, frequency, 100), null, 2);
+      expect(waveRenderLayout(view.waveCount, 288)).toEqual({
+        particleColumns: 60,
+        spatialCurve: true,
+      });
+    }
   });
 
   it('ponechá zdroj ve vakuu bez přenosu a bez nedefinovaných čísel', () => {
@@ -29,8 +37,8 @@ describe('model podélné vlny', () => {
     expect(wave.wavelength).toBeNull();
     expect(wave.period).toBe(1 / 440);
     expect(sampleWave(wave, 0.5, 0)).toBeNull();
-    expect(waveView(wave, null, 3)).toEqual({ extent: 3, resolved: false });
-    expect(waveView(wave, 2, 3)).toEqual({ extent: 2, resolved: false });
+    expect(waveView(wave, null, 3)).toEqual({ extent: 3, waveCount: null });
+    expect(waveView(wave, 2, 3)).toEqual({ extent: 2, waveCount: null });
   });
 
   it('použije nulovou amplitudu a bezpečně omezí krajní nastavení', () => {
@@ -120,12 +128,54 @@ describe('model podélné vlny', () => {
   it('zmrazí rozsah, skryje nerozlišitelné vlny a omezí sondu na viditelnou osu', () => {
     const initial = waveView(createWave('steel', 20, 100), null, 2);
     const fixed = waveView(createWave('air', 2000, 100), initial.extent, 2);
-    expect(fixed).toEqual({ extent: 894, resolved: false });
+    expect(fixed.extent).toBe(894);
+    expect(fixed.waveCount).toBeCloseTo(894 / (343 / 2000));
+    for (const medium of ['water', 'air'] as const) {
+      const dense = waveView(createWave(medium, 2000, 100), initial.extent, 2);
+      expect(waveRenderLayout(dense.waveCount, 868)).toEqual({
+        particleColumns: 0,
+        spatialCurve: false,
+      });
+    }
     const automatic = waveView(createWave('air', 2000, 100), null, 2);
     expect(automatic.extent).toBeCloseTo(0.5145);
     expect(clampProbe(1, automatic.extent)).toBeCloseTo(automatic.extent);
     expect(clampProbe(0.1, automatic.extent)).toBe(0.1);
     expect(clampProbe(-1, automatic.extent)).toBe(0);
+  });
+
+  it('u výchozího pevného rozsahu zvyšuje počet částic nad 880 Hz a odděluje limity', () => {
+    const { extent } = waveView(createWave('air', 440, 100), null, 2);
+    for (const [frequency, count] of [
+      [440, 60],
+      [880, 60],
+      [881, 61],
+      [1000, 69],
+      [1500, 103],
+      [2000, 137],
+    ]) {
+      const view = waveView(createWave('air', frequency, 100), extent, 2);
+      expect(waveRenderLayout(view.waveCount, 868)).toEqual({
+        particleColumns: count,
+        spatialCurve: true,
+      });
+      expect(view.extent).toBe(extent);
+    }
+    const narrow = waveView(createWave('air', 2000, 100), extent, 2);
+    expect(waveRenderLayout(narrow.waveCount, 288)).toEqual({
+      particleColumns: 0,
+      spatialCurve: true,
+    });
+    expect(waveRenderLayout(narrow.waveCount, 200)).toEqual({
+      particleColumns: 0,
+      spatialCurve: false,
+    });
+    expect(waveRenderLayout(18, 2000).particleColumns).toBe(180);
+    expect(waveRenderLayout(19, 2000).particleColumns).toBe(0);
+    expect(waveRenderLayout(null, 868)).toEqual({
+      particleColumns: 0,
+      spatialCurve: false,
+    });
   });
 
   it('přepočte zpomalený uplynulý čas na fázi a správně naváže přes celý kmit', () => {

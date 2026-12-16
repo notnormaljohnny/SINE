@@ -311,6 +311,74 @@ try {
     const stopped = await particles();
     await delay(120);
     assert.equal(await particles(), stopped);
+    const setWaveFrequency = (frequency) =>
+      evaluate(`(() => {
+      const field = document.querySelector('#physics input[type=number]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, String(${frequency}));
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    const physicsLayout = () =>
+      evaluate(`({
+      particles: !document.querySelector('#physics .physics-check input').disabled,
+      plots: document.querySelectorAll('#physics canvas').length,
+      extent: document.querySelector('#physics input[aria-label^="Poloha sondy"]').max,
+    })`);
+    await evaluate(`(() => {
+      const scale = document.querySelectorAll('#physics select')[1];
+      scale.value = 'fixed';
+      scale.dispatchEvent(new Event('change', { bubbles: true }));
+      const canvas = document.querySelector('#physics canvas');
+      const context = canvas.getContext('2d');
+      const clearRect = context.clearRect;
+      context.clearRect = function (...args) {
+        window.sinePhysicsColumns = 0;
+        return clearRect.apply(this, args);
+      };
+      const arc = context.arc;
+      context.arc = function (...args) {
+        if (args[1] === 33) window.sinePhysicsColumns++;
+        return arc.apply(this, args);
+      };
+    })()`);
+    const fixedExtent = (await physicsLayout()).extent;
+    for (const [frequency, count] of [
+      [880, 60],
+      [881, 61],
+      [1000, 69],
+      [1500, 103],
+      [2000, 137],
+    ]) {
+      await setWaveFrequency(frequency);
+      assert.deepEqual(await physicsLayout(), {
+        particles: true,
+        plots: 3,
+        extent: fixedExtent,
+      });
+      assert.equal(await evaluate('window.sinePhysicsColumns'), count);
+    }
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 320,
+      height: 760,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
+    await waitFor(
+      async () => !(await physicsLayout()).particles,
+      'Úzké okno nepřepočítalo hustotu částic.',
+    );
+    assert.deepEqual(await physicsLayout(), {
+      particles: false,
+      plots: 3,
+      extent: fixedExtent,
+    });
+    await physicsButton('Vrátit automatické měřítko');
+    assert.equal((await physicsLayout()).particles, true);
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 900,
+      height: 760,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
     await evaluate(`(() => {
       const medium = document.querySelector('#physics select');
       medium.value = 'steel';

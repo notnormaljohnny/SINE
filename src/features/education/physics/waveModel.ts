@@ -8,10 +8,6 @@ export const MEDIA = {
 export type Medium = keyof typeof MEDIA;
 export const MIN_HZ = 20;
 export const MAX_HZ = 2000;
-export const PARTICLE_INTERVALS = 60;
-
-// Ten particle intervals per wavelength are needed to see the compression.
-const MAX_VISIBLE_WAVES = PARTICLE_INTERVALS / 10;
 const TAU = 2 * Math.PI;
 
 export function createWave(medium: Medium, frequency: number, percent: number) {
@@ -38,8 +34,7 @@ export function waveView(
     fixed ?? (wave.wavelength === null ? vacuumExtent : 3 * wave.wavelength);
   return {
     extent,
-    resolved:
-      wave.wavelength !== null && extent / wave.wavelength <= MAX_VISIBLE_WAVES,
+    waveCount: wave.wavelength === null ? null : extent / wave.wavelength,
   };
 }
 
