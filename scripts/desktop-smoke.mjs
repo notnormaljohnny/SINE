@@ -278,7 +278,152 @@ async function checkCharts(evaluate, panel, width) {
   assert.ok(view.plots, `Panel ${panel} nezobrazuje čitelné křivky na bílé.`);
 }
 
+async function clickVisible(evaluate, label) {
+  await evaluate(`Array.from(document.querySelectorAll('button'))
+    .find((button) => !button.closest('[hidden]') && button.textContent.trim() === ${JSON.stringify(label)}).click()`);
+}
+
 try {
+  await run(async (evaluate, send) => {
+    await evaluate(`(() => {
+      window.sineEducationLaunches = { audio: 0, microphone: 0 };
+      navigator.mediaDevices.getUserMedia = async () => {
+        window.sineEducationLaunches.microphone++;
+        throw new Error('Lekce spustila mikrofon.');
+      };
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.sineEducationLaunches.audio++;
+        return start.apply(this, args);
+      };
+    })()`);
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#tab-physics').getAttribute('aria-selected')",
+      ),
+      'true',
+    );
+    await clickVisible(evaluate, 'Výuka');
+    const titles = await evaluate(
+      "Array.from(document.querySelectorAll('.education-lessons button'), (button) => button.textContent)",
+    );
+    assert.equal(titles.length, 8);
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 320,
+      height: 760,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    assert.ok(await evaluate('document.documentElement.scrollWidth <= 320'));
+    const seenPresets = new Set();
+    const seenTabs = new Set();
+    for (const [lessonIndex, title] of titles.entries()) {
+      if (lessonIndex === 4) {
+        await send('Emulation.setDeviceMetricsOverride', {
+          width: 900,
+          height: 760,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+      }
+      await clickVisible(evaluate, title);
+      const ids = await evaluate(
+        "Array.from(document.querySelectorAll('.education-experiment button'), (button) => button.id)",
+      );
+      assert.ok(ids.length > 0);
+      for (const id of ids) {
+        await evaluate(
+          `document.getElementById(${JSON.stringify(id)}).click()`,
+        );
+        const tab = await evaluate(
+          "document.querySelector('header [aria-selected=true]').id",
+        );
+        seenTabs.add(tab);
+        if (tab === 'tab-synthesis')
+          seenPresets.add(
+            await evaluate("document.querySelector('#synthesis select').value"),
+          );
+        await clickVisible(evaluate, 'Zpět k lekci');
+        assert.equal(
+          await evaluate(
+            "document.querySelector('#education-lesson-title').textContent",
+          ),
+          title,
+        );
+        assert.equal(await evaluate('document.activeElement.id'), id);
+      }
+      await clickVisible(evaluate, 'Spustit kvíz');
+      assert.match(
+        await evaluate(
+          "document.querySelector('#education-quiz-title').textContent",
+        ),
+        /1 z 4/,
+      );
+      if (lessonIndex === 0) {
+        for (const [index, value] of ['a', 'a', 'c', 'b'].entries()) {
+          const radio = `document.querySelector('.education-module input[value="${value}"]')`;
+          if (index === 0) {
+            await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+            await evaluate(`${radio}.focus()`);
+            const space = {
+              key: ' ',
+              code: 'Space',
+              windowsVirtualKeyCode: 32,
+            };
+            await send('Input.dispatchKeyEvent', {
+              type: 'keyDown',
+              text: ' ',
+              ...space,
+            });
+            await send('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
+            assert.equal(await evaluate(`${radio}.checked`), true);
+            await send('Emulation.setFocusEmulationEnabled', {
+              enabled: false,
+            });
+          } else {
+            await evaluate(`${radio}.click()`);
+          }
+          await clickVisible(evaluate, 'Potvrdit odpověď');
+          await clickVisible(
+            evaluate,
+            index === 3 ? 'Zobrazit výsledek' : 'Další otázka',
+          );
+        }
+        assert.match(
+          await evaluate(
+            "document.querySelector('.education-module').textContent",
+          ),
+          /Správně 3 z 4/,
+        );
+      }
+      await clickVisible(evaluate, 'Přehled lekcí');
+    }
+    assert.deepEqual([...seenTabs].sort(), [
+      'tab-fourier',
+      'tab-physics',
+      'tab-recorder',
+      'tab-synthesis',
+    ]);
+    assert.deepEqual([...seenPresets].sort(), [
+      'beats',
+      'constructive-interference',
+      'destructive-interference',
+      'harmonics',
+      'pure-tone',
+      'square-wave-approximation',
+    ]);
+    assert.deepEqual(await evaluate('window.sineEducationLaunches'), {
+      audio: 0,
+      microphone: 0,
+    });
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.education-module progress').value",
+      ),
+      1,
+    );
+  });
+
   await run(async (evaluate, send) => {
     assert.equal(
       await evaluate(
@@ -869,6 +1014,54 @@ try {
       'Nahrávka po restartu chybí.',
     );
     await evaluate("document.querySelector('#tab-recorder').click()");
+    await evaluate(
+      `localStorage.setItem('sine.desktop.smoke.unrelated', 'preserve')`,
+    );
+    await evaluate("document.querySelector('#tab-physics').click()");
+    await clickVisible(evaluate, 'Výuka');
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.education-module progress').value",
+      ),
+      1,
+    );
+    await clickVisible(evaluate, 'Pokračovat · Jak můžeme změnit zvuk?');
+    assert.match(
+      await evaluate(
+        "document.querySelector('#education-quiz-title').textContent",
+      ),
+      /1 z 4/,
+    );
+    await clickVisible(evaluate, 'Přehled lekcí');
+    await clickVisible(evaluate, 'Resetovat výukový pokrok');
+    await clickVisible(evaluate, 'Zrušit reset');
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.education-module progress').value",
+      ),
+      1,
+    );
+    await clickVisible(evaluate, 'Resetovat výukový pokrok');
+    await clickVisible(evaluate, 'Potvrdit smazání pokroku');
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.education-module progress').value",
+      ),
+      0,
+    );
+    assert.equal(
+      await evaluate("localStorage.getItem('sine.education.progress.v1')"),
+      null,
+    );
+    assert.equal(
+      await evaluate("localStorage.getItem('sine.desktop.smoke.unrelated')"),
+      'preserve',
+    );
+    assert.equal(
+      await evaluate("Boolean(document.querySelector('#spectrum-title'))"),
+      true,
+    );
+    await evaluate("document.querySelector('#tab-recorder').click()");
     await installEqualizerPointer(evaluate);
     await evaluate(`(() => {
       const selector = document.querySelector('.spectrum select');
@@ -989,7 +1182,7 @@ try {
     );
   });
   console.log(
-    'SINE funguje bez sítě: fyzikální simulace, výukové předvolby, AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
+    'SINE funguje bez sítě: lekce, kvízy, obnova a reset pokroku, fyzikální simulace, výukové předvolby, AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
   );
 } finally {
   await rm(profile, { recursive: true, force: true });

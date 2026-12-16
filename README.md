@@ -27,7 +27,7 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.8.0 se otevírá v záložce **Fyzika zvuku**. Simulace propojuje pohyb zdroje a částic s prostorovým grafem a časovým grafem virtuální sondy. Ukazuje podélnou harmonickou vlnu ve vzduchu, vodě a oceli a kmitající zdroj ve vakuu. Používá zpomalený čas, zvětšené výchylky a relativní tlak či kompresi. Rychlosti jsou orientační. Každé prostředí je homogenní. SINE-008A byla ručně vyzkoušena. SINE-008B přidává výukové předvolby a kontextové vysvětlivky. Lekce, kvízy a ukládání výukového pokroku jsou plánované pro SINE-008C.
+Verze 0.8.0 se otevírá v záložce **Fyzika zvuku**. Simulace propojuje pohyb zdroje a částic s prostorovým grafem a časovým grafem virtuální sondy. Ukazuje podélnou harmonickou vlnu ve vzduchu, vodě a oceli a kmitající zdroj ve vakuu. Používá zpomalený čas, zvětšené výchylky a relativní tlak či kompresi. Rychlosti jsou orientační. Každé prostředí je homogenní. SINE-008A byla ručně vyzkoušena. SINE-008B přidává výukové předvolby a kontextové vysvětlivky. V části **Výuka** najdeš osm lekcí s pokusy ve stávajících nástrojích a se čtyřmi otázkami na lekci. Pokrok zůstává v místním profilu a lze jej potvrzeným resetem vymazat nezávisle na nahrávce. Scénář ručního ověření a odborné zdroje uvádí [dokumentace výuky](docs/EDUCATION.md).
 
 **Nahrávání a spektrum** nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše deset sekund a ukládá se místně v prohlížeči.
 

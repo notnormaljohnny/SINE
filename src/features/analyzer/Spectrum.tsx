@@ -604,7 +604,9 @@ export default function Spectrum({
 
   return (
     <section className="spectrum" aria-labelledby="spectrum-title">
-      <h3 id="spectrum-title">Frekvenční spektrum</h3>
+      <h3 id="spectrum-title" tabIndex={-1}>
+        Frekvenční spektrum
+      </h3>
       {view && analyzer && maxHz > MIN_HZ ? (
         <figure className="waveform">
           <figcaption>

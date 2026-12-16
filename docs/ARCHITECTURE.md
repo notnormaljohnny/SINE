@@ -95,3 +95,9 @@ Výukový rozsah je 20–500 Hz s výchozí hodnotou 200 Hz. Prostředí jsou sa
 `features/education/wavePresets.ts` ukládá šest předvoleb pod stálými identifikátory. Po zvolení se parametry zkopírují do jediného stavu syntézy. Ruční úprava odpojí popis původního experimentu. Změna předvolby také zastaví případný poslech. Nativní rozbalovací vysvětlivky v jednotlivých nástrojích sdílejí komponentu `LearningNote`.
 
 Graf používá matematický součet bez úpravy pro poslech. PCM vychází ze stejného součtu se společným ochranným zeslabením a krátkými přechody. Krátký pohled pokrývá tři periody nejnižšího aktivního tónu, dlouhý jednu sekundu. U dvou nenulových blízkých tónů je frekvence rázů absolutní rozdíl frekvencí. Horní a dolní obálka se počítá z amplitud obou tónů a jejich okamžitého rozdílu fází. Husté stopy místo spojování jednotlivých bodů kreslí rozsah vzorků v každém sloupci. Obdélníkový průběh je omezená aproximace pěti lichými harmonickými a zachovává překmity.
+
+### Lekce, kvízy a místní pokrok
+
+`lessonCatalog.ts` obsahuje české lekce, pokyny k pokusům, očekávaná pozorování, otázky a stabilní identifikátory. Cíl pokusu je typovaný odkaz do existujícího nástroje. `App.tsx` drží místo návratu a při návratu obnoví zaměření tlačítka. Přechod může přednastavit syntézu. Nahrávání i poslech vyžadují vlastní uživatelskou akci. Simulace se při otevření výuky pozastaví.
+
+`LessonQuiz.tsx` potvrzuje jednu odpověď najednou a vysvětluje výsledek. `learningProgress.ts` ukládá jen stav lekcí pod verzovaným klíčem `sine.education.progress.v1` v localStorage. Stav nahrávky nadále patří do IndexedDB. Při nepřístupném úložišti zůstává pokrok dostupný v paměti běžící aplikace. Podrobnosti a ověřené odborné zdroje uvádí [dokumentace výuky](EDUCATION.md).
