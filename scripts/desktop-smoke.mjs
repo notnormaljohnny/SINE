@@ -609,6 +609,57 @@ try {
         (await particles()) !== resumed,
       'Částice se po obnovení animace a změně velikosti nevykreslily.',
     );
+    const setCanvasWidth = (width) =>
+      evaluate(`document.querySelectorAll('#physics canvas').forEach(
+        (canvas) => { canvas.style.width = ${JSON.stringify(width)}; }
+      )`);
+    const physicsPixels = () =>
+      evaluate(`Array.from(document.querySelectorAll('#physics canvas'), (canvas) => ({
+        width: canvas.clientWidth,
+        drawn: canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+          .data.some((value, i) => i % 4 === 3 && value > 0),
+      }))`);
+    for (const paused of [false, true]) {
+      if (paused) await physicsButton('Pozastavit animaci');
+      assert.ok((await physicsPixels()).every(({ drawn }) => drawn));
+      await setCanvasWidth('80px');
+      await waitFor(async () => {
+        const pixels = await physicsPixels();
+        return (
+          pixels.length === 2 &&
+          pixels.every(({ width, drawn }) => width === 80 && !drawn)
+        );
+      }, 'Zúžené Canvasy stále zobrazují starý snímek.');
+      assert.match(
+        await evaluate(
+          "document.querySelector('#physics [role=status]').textContent",
+        ),
+        /Rozšiř okno/,
+      );
+      await setWaveFrequency(paused ? 400 : 100);
+      await setCanvasWidth('');
+      await waitFor(async () => {
+        const pixels = await physicsPixels();
+        const { extent } = await physicsLayout();
+        return (
+          pixels.length === 3 &&
+          pixels.every(({ width, drawn }) => width > 100 && drawn) &&
+          Math.abs(extent - (3 * 1480) / (paused ? 400 : 100)) < 1e-8
+        );
+      }, 'Simulace se po rozšíření neobnovila s aktuální frekvencí.');
+      const current = await particles();
+      if (paused) {
+        await evaluate(
+          'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+        );
+        assert.equal(await particles(), current);
+      } else {
+        await waitFor(
+          async () => (await particles()) !== current,
+          'Animace se po rozšíření nehýbe.',
+        );
+      }
+    }
     await evaluate("document.querySelector('#tab-recorder').click()");
     await evaluate("document.querySelector('#tab-physics').click()");
     await physicsButton('Obnovit výchozí nastavení');

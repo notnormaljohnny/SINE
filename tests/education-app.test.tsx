@@ -218,4 +218,77 @@ it('při nedostupném úložišti umožní práci v paměti', async () => {
   expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
     'Otázka 2 z 4',
   );
+  vi.spyOn(persistence, 'removeItem').mockImplementation(() => {
+    throw new Error('denied');
+  });
+  await click('Přehled lekcí');
+  await click('Resetovat výukový pokrok');
+  await click('Potvrdit smazání pokroku');
+  expect(
+    container.querySelector('.education-module [role=alert]')?.textContent,
+  ).toContain('nepodařilo vymazat');
+  await click('Zrušit reset');
+  await click(`Pokračovat · ${lessons[0].title}`);
+  expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
+    'Otázka 2 z 4',
+  );
+});
+
+it('ukáže řešený příklad ekvalizace i bez nahrávky a zachová pokus i kvíz', async () => {
+  await click('Výuka');
+  await click('Jak můžeme změnit zvuk?');
+  const example = Array.from(container.querySelectorAll('h4')).find(
+    ({ textContent }) => textContent === 'Řešený příklad bez nahrávky',
+  )?.parentElement;
+  expect(example?.textContent).toContain('přibližně −6 dB');
+  expect(example?.textContent).toContain('amplituda klesne asi na polovinu');
+  expect(example?.textContent).toContain('blízko 0 dB');
+  expect(10 ** (-6 / 20)).toBeCloseTo(0.5);
+  await click('Otevřít ekvalizér');
+  await click('Zpět k lekci');
+  await click('Spustit kvíz');
+  expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
+    'Otázka 1 z 4',
+  );
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(AudioContext).not.toHaveBeenCalled();
+});
+
+it('při neúspěšném výmazu zachová pokrok, vysvětlí chybu a umožní reset zopakovat', async () => {
+  const savedProgress = JSON.stringify({
+    version: 1,
+    lastLesson: lessons[0].id,
+    lessons: { [lessons[0].id]: { lastScore: 3, bestScore: 4 } },
+  });
+  stored.set(PROGRESS_KEY, savedProgress);
+  stored.set('unrelated', 'zachovat');
+  await click('Výuka');
+  expect(container.querySelector('progress')?.value).toBe(1);
+
+  const remove = vi
+    .spyOn(persistence, 'removeItem')
+    .mockImplementationOnce(() => {
+      throw new Error('denied');
+    });
+  await click('Resetovat výukový pokrok');
+  await click('Potvrdit smazání pokroku');
+  expect(
+    container.querySelector('.education-module [role=alert]')?.textContent,
+  ).toContain('Uložený výukový pokrok se nepodařilo vymazat');
+  expect(container.querySelector('progress')?.value).toBe(1);
+  expect(stored.get(PROGRESS_KEY)).toBe(savedProgress);
+
+  await click('Potvrdit smazání pokroku');
+  expect(remove.mock.calls).toEqual([[PROGRESS_KEY], [PROGRESS_KEY]]);
+  expect(container.querySelector('.education-module [role=alert]')).toBeNull();
+  expect(container.querySelector('progress')?.value).toBe(0);
+  expect(stored.has(PROGRESS_KEY)).toBe(false);
+  expect(stored.get('unrelated')).toBe('zachovat');
+  expect(storage.remove).not.toHaveBeenCalled();
+
+  await act(async () => root.unmount());
+  await render();
+  await click('Výuka');
+  expect(container.querySelector('progress')?.value).toBe(0);
+  expect(stored.has(PROGRESS_KEY)).toBe(false);
 });

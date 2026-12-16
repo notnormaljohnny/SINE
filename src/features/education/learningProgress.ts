@@ -188,16 +188,25 @@ function load() {
 export function useLearningProgress() {
   const [state, setState] = useState(load);
 
-  function save(progress: LearningProgress, reset = false) {
+  function save(progress: LearningProgress) {
     let available = true;
     try {
-      if (reset) window.localStorage.removeItem(PROGRESS_KEY);
-      else window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+      window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
     } catch {
       available = false;
     }
     setState({ progress, available });
   }
 
-  return { ...state, save };
+  function resetProgress() {
+    try {
+      window.localStorage.removeItem(PROGRESS_KEY);
+    } catch {
+      return false;
+    }
+    setState((current) => ({ ...current, progress: emptyProgress() }));
+    return true;
+  }
+
+  return { ...state, save, resetProgress };
 }

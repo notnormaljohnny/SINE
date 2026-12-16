@@ -356,6 +356,9 @@ export default function SoundPhysics({ active }: { active: boolean }) {
         Výchylky jsou názorně zvětšené. Procenta nastavují sílu modelové vlny.
         Grafy používají relativní stupnici od −1 do +1.
       </p>
+      {canvasWidth > 0 && (!spatialCurve || (!vacuum && !particleColumns)) && (
+        <p role="status">Rozšiř okno, aby bylo vidět víc detailů vlny.</p>
+      )}
       <figure className="physics-figure">
         <figcaption>Membrána a částice prostředí</figcaption>
         <canvas
@@ -411,9 +414,6 @@ export default function SoundPhysics({ active }: { active: boolean }) {
             aby se do něj vešly tři vlnové délky. Tečky představují vzorky
             prostředí. Při změně rozsahu odpovídají jiným místům v metrech.
           </p>
-          {canvasWidth > 0 && (!particleColumns || !spatialCurve) && (
-            <p role="status">Rozšiř okno, aby bylo vidět víc detailů vlny.</p>
-          )}
           {spatialCurve && (
             <figure className="physics-figure">
               <figcaption>Prostorový graf · {quantity}</figcaption>

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { lessons, type Experiment, type Lesson } from './lessonCatalog';
 import {
   lessonStatus,
-  emptyProgress,
   progressCount,
   startAttempt,
   useLearningProgress,
@@ -75,10 +74,10 @@ export default function LearningModule({
   active: boolean;
   onExperiment: (experiment: Experiment, returnId: string) => void;
 }) {
-  const { progress, available, save } = useLearningProgress();
+  const { progress, available, save, resetProgress } = useLearningProgress();
   const [activeId, setActiveId] = useState<LessonId>();
   const [quiz, setQuiz] = useState(false);
-  const [reset, setReset] = useState(false);
+  const [reset, setReset] = useState<'closed' | 'confirm' | 'failed'>('closed');
   const heading = useRef<HTMLHeadingElement>(null);
   const lesson = lessons.find(({ id }) => id === activeId);
   const entry = lesson ? (progress.lessons[lesson.id] ?? {}) : {};
@@ -102,7 +101,7 @@ export default function LearningModule({
   function open(id: LessonId) {
     setActiveId(id);
     setQuiz(Boolean(progress.lessons[id]?.attempt));
-    setReset(false);
+    setReset('closed');
     save({
       ...progress,
       lastLesson: id,
@@ -167,18 +166,27 @@ export default function LearningModule({
               </li>
             ))}
           </ol>
-          {reset ? (
+          {reset !== 'closed' ? (
             <div className="education-reset">
               <p>
                 Smažou se stavy lekcí, rozpracované kvízy, výsledky a celkový
                 pokrok. Nahrávky zůstanou dostupné.
               </p>
+              {reset === 'failed' && (
+                <p role="alert">
+                  Uložený výukový pokrok se nepodařilo vymazat. Pokrok zůstal
+                  zachován. Reset můžeš zkusit znovu.
+                </p>
+              )}
               <div className="recorder-controls">
                 <button
                   type="button"
                   onClick={() => {
-                    save(emptyProgress(), true);
-                    setReset(false);
+                    if (!resetProgress()) {
+                      setReset('failed');
+                      return;
+                    }
+                    setReset('closed');
                     heading.current?.focus();
                   }}
                 >
@@ -188,7 +196,7 @@ export default function LearningModule({
                   type="button"
                   autoFocus
                   onClick={() => {
-                    setReset(false);
+                    setReset('closed');
                     heading.current?.focus();
                   }}
                 >
@@ -197,7 +205,7 @@ export default function LearningModule({
               </div>
             </div>
           ) : (
-            <button type="button" onClick={() => setReset(true)}>
+            <button type="button" onClick={() => setReset('confirm')}>
               Resetovat výukový pokrok
             </button>
           )}

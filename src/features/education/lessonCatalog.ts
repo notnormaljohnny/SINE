@@ -751,6 +751,13 @@ export const lessons = [
           'SINE mění přehrávaný signál a původní uložený záznam zůstává k dispozici. Pod vodou, Vysílačka a Telefon jsou názorné zvukové efekty. Tlačítko pro původní zvuk vrátí poslech bez nastavených úprav.',
         ],
       },
+      {
+        title: 'Řešený příklad bez nahrávky',
+        paragraphs: [
+          'Představ si hluboký a vysoký tón o stejné amplitudě. Nastavíš horní polici. Na frekvenci vysokého tónu ukazuje charakteristika filtru přibližně −6 dB, proto jeho amplituda klesne asi na polovinu. Na frekvenci dostatečně hlubokého tónu je křivka blízko 0 dB, takže jeho amplituda zůstane téměř stejná.',
+          'Údaj −6 dB jsme odečetli pro konkrétní frekvenci. V přechodové oblasti se účinek police mění s frekvencí. Poloviční amplituda také neznamená přesně poloviční vnímanou hlasitost.',
+        ],
+      },
     ],
     experiments: [
       {
@@ -758,7 +765,7 @@ export const lessons = [
         title: 'Porovnej původní a upravené spektrum',
         target: { tool: 'equalizer' },
         steps: [
-          'Použij uloženou nahrávku. Pokud ji nemáš nebo nemůžeš nahrávat, projdi následující příklad bez zvuku.',
+          'Použij uloženou nahrávku. Pokud ji nemáš nebo nemůžeš nahrávat, projdi řešený příklad výše.',
           'Zapni ekvalizér, zeslab nejprve dolní a potom horní police a porovnej charakteristiku i spektra.',
           'Volitelně spusť poslech, zkus předvolby a nakonec obnov původní zvuk.',
         ],

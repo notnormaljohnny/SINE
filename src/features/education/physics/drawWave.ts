@@ -42,11 +42,16 @@ const metric = new Intl.NumberFormat('cs-CZ', { maximumSignificantDigits: 3 });
 function prepare(canvas: HTMLCanvasElement) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
+  if (width < MIN_CANVAS_WIDTH || height < 60) {
+    // Changing the backing width clears the old frame; CSS controls layout.
+    if (canvas.width !== 1) canvas.width = 1;
+    return;
+  }
   const ratio = window.devicePixelRatio || 1;
   const pixelsX = Math.round(width * ratio);
   const pixelsY = Math.round(height * ratio);
   const context = canvas.getContext('2d');
-  if (!context || width < MIN_CANVAS_WIDTH || height < 60) return;
+  if (!context) return;
   if (canvas.width !== pixelsX) canvas.width = pixelsX;
   if (canvas.height !== pixelsY) canvas.height = pixelsY;
   context.setTransform(pixelsX / width, 0, 0, pixelsY / height, 0, 0);
