@@ -6,7 +6,7 @@ import App from '../src/App';
 import { lessons } from '../src/features/education/lessonCatalog';
 import { PROGRESS_KEY } from '../src/features/education/learningProgress';
 import { PREFERENCES_KEY } from '../src/shell/theme';
-import { wavePresets } from '../src/features/education/wavePresets';
+import { curriculum } from '../src/features/education/course/curriculum';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -95,46 +95,22 @@ it('otevře všech osm lekcí a jejich experimenty bez spuštění zvuku nebo mi
   expect(container.querySelectorAll('.course-path > section')).toHaveLength(3);
   for (const lesson of lessons) {
     await click(lesson.title);
-    for (const experiment of lesson.experiments) {
-      const id = `experiment-${lesson.id}-${experiment.id}`;
-      const trigger = container.querySelector<HTMLButtonElement>(`#${id}`)!;
-      const { target } = experiment;
-      await act(async () => trigger.click());
-      const tab = target.tool === 'equalizer' ? 'recorder' : target.tool;
-      expect(
-        container.querySelector(`#tab-${tab}`)?.getAttribute('aria-selected'),
-      ).toBe('true');
-      if (target.tool === 'synthesis') {
-        expect(
-          container.querySelector<HTMLSelectElement>('#synthesis select')
-            ?.value,
-        ).toBe(target.preset);
-        const frequencies = wavePresets
-          .find(({ id }) => id === target.preset)
-          ?.components.map(({ frequency }) => frequency);
-        expect(
-          [
-            ...container.querySelectorAll<HTMLInputElement>(
-              '#synthesis input[type=number]',
-            ),
-          ].map((input) => input.valueAsNumber),
-        ).toEqual(frequencies);
-      }
-      if (target.tool === 'fourier')
-        expect(button('Přejít na nahrávání')).toBeTruthy();
-      await click('Zpět k lekci');
-      expect(
-        container.querySelector('#education-lesson-title')?.textContent,
-      ).toBe(lesson.title);
-      expect(document.activeElement?.id).toBe(id);
-    }
-    if (lesson === lessons[0]) {
+    for (const [index, step] of curriculum[lesson.id].entries()) {
+      if (index) await click('Pokračovat →');
       expect(container.querySelector('#course-step-title')?.textContent).toBe(
-        'Kde se bere zvuk?',
+        step.title,
       );
+      expect(
+        container.querySelector('#nav-learning')?.getAttribute('aria-current'),
+      ).toBe('page');
       expect(container.querySelector('.education-return')).toBeNull();
-      await click('Zpět na výukovou cestu');
-    } else await click('Přehled lekcí');
+      expect(
+        container.querySelector(
+          '.course-position [data-completed=true][aria-current=step]',
+        ),
+      ).toBeNull();
+    }
+    await click('Zpět na výukovou cestu');
   }
   expect(getUserMedia).not.toHaveBeenCalled();
   expect(AudioContext).not.toHaveBeenCalled();
@@ -253,15 +229,25 @@ it('při nedostupném úložišti umožní práci v paměti', async () => {
 it('ukáže řešený příklad ekvalizace i bez nahrávky a zachová pokus i kvíz', async () => {
   await click('Výuka');
   await click('Jak můžeme změnit zvuk?');
-  const example = Array.from(container.querySelectorAll('h3')).find(
-    ({ textContent }) => textContent === 'Řešený příklad bez nahrávky',
-  )?.parentElement;
-  expect(example?.textContent).toContain('přibližně −6 dB');
-  expect(example?.textContent).toContain('amplituda klesne asi na polovinu');
-  expect(example?.textContent).toContain('blízko 0 dB');
+  await click('Pokračovat →');
+  expect(container.querySelector('.course-intro')?.textContent).toContain(
+    '−6 dB asi 0,501',
+  );
   expect(10 ** (-6 / 20)).toBeCloseTo(0.5);
-  await click('Otevřít ekvalizér');
-  await click('Zpět k lekci');
+  await click('Ověřit výsledek');
+  expect(
+    container.querySelector('.course-task [role=status]')?.textContent,
+  ).toMatch(/Zkus/);
+  await setRange(
+    '.interactive-lesson input[aria-label="Zesílení pásma"]',
+    '-24',
+  );
+  await click('Ověřit výsledek');
+  expect(
+    container.querySelector('.course-task [role=status]')?.textContent,
+  ).toMatch(/Úkol splněn/);
+  for (let i = 2; i < curriculum['sound-equalization'].length; i++)
+    await click('Pokračovat →');
   await click('Spustit kvíz');
   expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
     'Otázka 1 z 4',

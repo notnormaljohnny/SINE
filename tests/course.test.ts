@@ -1,3 +1,9 @@
+import { curriculum } from '../src/features/education/course/curriculum';
+import {
+  aliasFrequency,
+  quantizeSample,
+} from '../src/features/education/course/DigitalDemos';
+import { travelMilliseconds } from '../src/features/education/course/PhysicalDemos';
 import { expect, it } from 'vitest';
 import {
   checkAmplitude,
@@ -96,4 +102,52 @@ it('přijme historické skóre i kvíz bez připsání kroků a ověří přidan
     ...practice,
     prediction: undefined,
   });
+});
+
+it('odliší doby na společné dráze a pro vakuum čas neurčí', () => {
+  expect(travelMilliseconds('air')).toBeCloseTo(29.1545);
+  expect(travelMilliseconds('water')).toBeCloseTo(6.7568);
+  expect(travelMilliseconds('steel')).toBeCloseTo(1.6779);
+  expect(travelMilliseconds('vacuum')).toBeNull();
+});
+
+it('alias a původní sinus mají stejné hodnoty ve vzorkovacích okamžicích', () => {
+  expect(aliasFrequency(7, 10)).toBe(3);
+  for (let i = 0; i <= 10; i++)
+    expect(Math.sin((2 * Math.PI * 7 * i) / 10 + 0.31)).toBeCloseTo(
+      Math.sin((-2 * Math.PI * 3 * i) / 10 + 0.31),
+      10,
+    );
+  expect(quantizeSample(0.341, 5)).toBe(0.5);
+  expect(quantizeSample(-0.341, 5)).toBe(-0.5);
+  expect(quantizeSample(1, 5)).toBe(1);
+});
+
+it('rozpozná a obnoví postup všech lekcí po stejné revizi schématu', () => {
+  const entries = Object.entries(curriculum).map(([id, steps]) => [
+    id,
+    {
+      steps: {
+        ...startSteps(false, steps),
+        current: steps[1].id,
+        completed: [steps[0].id],
+        solved: ['invalid'],
+      },
+      lastScore: 2,
+      bestScore: 3,
+    },
+  ]);
+  const stored = parseProgress(
+    JSON.stringify({ version: 1, lessons: Object.fromEntries(entries) }),
+  );
+  for (const [id, steps] of Object.entries(curriculum)) {
+    const lesson = stored.lessons[id as keyof typeof curriculum];
+    expect(lesson?.steps).toMatchObject({
+      current: steps[1].id,
+      completed: [steps[0].id],
+      solved: [],
+    });
+    expect(lesson?.lastScore).toBe(2);
+    expect(lesson?.bestScore).toBe(3);
+  }
 });

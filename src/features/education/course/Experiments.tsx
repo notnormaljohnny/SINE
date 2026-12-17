@@ -102,7 +102,7 @@ function ClockControls({
   );
 }
 
-function PracticalTask({
+export function PracticalTask({
   title,
   hint,
   feedback,
@@ -357,6 +357,7 @@ export function WaveExperiment({
   onSolved,
   prediction,
   onPredict,
+  selectedMedium,
 }: {
   active: boolean;
   mode: 'compression' | 'tracking' | 'vacuum';
@@ -364,9 +365,11 @@ export function WaveExperiment({
   onSolved: () => void;
   prediction?: Prediction;
   onPredict: (prediction: Prediction) => void;
+  selectedMedium?: Medium;
 }) {
   const theme = useTheme();
-  const [medium, setMedium] = useState<Medium>('air');
+  const [localMedium, setMedium] = useState<Medium>('air');
+  const medium = selectedMedium ?? localMedium;
   const [slow, setSlow] = useState(true);
   const [compared, setCompared] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>();
@@ -450,7 +453,7 @@ export function WaveExperiment({
               : 'Membrána a částice vzduchu s vodorovným pohybem'
           }
         />
-        {medium === 'air' && (
+        {medium !== 'vacuum' && (
           <canvas
             ref={pressure}
             role="img"
@@ -460,9 +463,9 @@ export function WaveExperiment({
         <figcaption>
           {medium === 'vacuum'
             ? 'Vakuum. Membrána může kmitat, okolní částice a přenos poruchy chybějí.'
-            : 'Body jsou vzorky prostředí. Model ukazuje už ustálenou vlnu ve vzduchu a pro názornost zvětšuje pohyb.'}
+            : 'Body jsou vzorky prostředí. Model ukazuje už ustálenou vlnu v prostředí a pro názornost zvětšuje pohyb.'}
         </figcaption>
-        {medium === 'air' && (
+        {medium !== 'vacuum' && (
           <p className="course-key">
             <span>Vrcholy · zhuštění</span>
             <span>Údolí · zředění</span>
@@ -472,7 +475,7 @@ export function WaveExperiment({
           </p>
         )}
       </figure>
-      {width > 0 && !particleColumns && medium === 'air' && (
+      {width > 0 && !particleColumns && medium !== 'vacuum' && (
         <p role="status">Rozšiř okno, aby byly vidět jednotlivé částice.</p>
       )}
       <div className="course-controls">
@@ -487,19 +490,21 @@ export function WaveExperiment({
             Zpomalit pohyb
           </label>
         )}
-        <button
-          type="button"
-          className="text-action"
-          onClick={() => {
-            clock.move(0);
-            setSlow(true);
-            setMedium('air');
-            setCompared(false);
-            setFeedback(undefined);
-          }}
-        >
-          Obnovit pokus
-        </button>
+        {selectedMedium === undefined && (
+          <button
+            type="button"
+            className="text-action"
+            onClick={() => {
+              clock.move(0);
+              setSlow(true);
+              setMedium('air');
+              setCompared(false);
+              setFeedback(undefined);
+            }}
+          >
+            Obnovit pokus
+          </button>
+        )}
       </div>
       {mode === 'tracking' && (
         <p className="course-key">

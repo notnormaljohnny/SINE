@@ -1,6 +1,6 @@
 # Výuka
 
-V hlavní navigaci otevři **Výuku**. Výuková cesta rozděluje osm přístupných lekcí na **Základy zvuku** (1–3), **Skládání zvukových vln** (4–5) a **Digitální zvuk** (6–8). Pořadí pomáhá začátečníkovi od pozorování zdroje k měření a analýze. **Přehled** nabízí první krok, pokračování ve skutečně rozehrané lekci nebo opakování. Lekce 2–8 zatím používají původní výklad a pokusy s tlačítkem **Zpět k lekci**.
+V hlavní navigaci otevři **Výuku**. Výuková cesta rozděluje osm přístupných lekcí na **Základy zvuku** (1–3), **Skládání zvukových vln** (4–5) a **Digitální zvuk** (6–8). Pořadí pomáhá začátečníkovi od pozorování zdroje k měření a analýze. **Přehled** nabízí první krok, pokračování ve skutečně rozehrané lekci nebo opakování. Každá lekce vede od krátkého výkladu přes pokus přímo ve Výuce k původním čtyřem otázkám. Výuka a Laboratoř mají vlastní pracovní stav.
 
 ## Co je vlastně zvuk?
 
@@ -21,11 +21,26 @@ Struna je nový idealizovaný základní mód s pevnými konci a normalizovanou 
 
 Úkol s rovnováhou ověřuje absolutní výchylku do 0,005 normalizovaného rozsahu při nenulové amplitudě. Úkol s amplitudou vyžaduje nejprve zvětšení nad výchozích 45 % a potom hodnotu 0 %. Úkol s vakuem ověřuje skutečnou nepřítomnost hodnoty vlny ve zvoleném prostředí. Chybná předpověď má vlastní vysvětlení. Praktické kroky lze přeskočit a znovu navštívit.
 
-## Přidání další krokové lekce
+## Průchod a ruční ověření všech lekcí
 
-Katalog kroků v `course/firstLesson.ts` používá stabilní ID a typ obsahu. `InteractiveLesson` řídí krok a používá existující `LessonQuiz`. `Experiments` vlastní stav ovladačů, `tasks` kontroluje skutečný model a `stepProgress` validuje uložená data. Další lekce má přidat svůj katalog vedle prvního, znovu použít vyhovující typ kroku a zaregistrovat vykreslení a validaci jejích ID. Používej schválené fyzikální nebo audio jádro a model úkolu testuj nezávisle na rozhraní.
+| Lekce                               | Kroky | Praktická kontrola                                                                                                                                                                                                                                   |
+| ----------------------------------- | ----: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Co je vlastně zvuk?                 |     8 | Projdi kroky uvedené výše. Zkontroluj, že při nulové amplitudě struna stojí a ve vakuu se hýbe jen zdroj.                                                                                                                                            |
+| Jak se zvuk šíří?                   |     7 | Projdi přenos, zhuštění, podélný pohyb, časy průchodu, prostředí, vakuum a kvíz. Na stejné dráze 10 m porovnej vzduch (29,15 ms), vodu (6,76 ms) a ocel (1,68 ms). Ve vakuu čas chybí. Prostorový graf má vždy tři vlnové délky.                     |
+| Proč každý zvuk zní jinak?          |     6 | Projdi výšku tónu, periodu, amplitudu, vlnovou délku, vztah v = fλ a kvíz. Změň 200 na 400 Hz. Perioda klesne z 5 na 2,5 ms a vlnová délka na polovinu. Zvětši amplitudu při 200 Hz a zkontroluj, že perioda zůstala stejná.                         |
+| Co se stane, když se zvuky potkají? |     6 | Projdi součet, soufázový a protifázový pokus, nestejné amplitudy, rázy a kvíz. Nastav stejné amplitudy, porovnej 0° a 180° a pak u 440 Hz nastav druhý tón na 444 Hz.                                                                                |
+| Proč poznáme kytaru od klavíru?     |     5 | Porovnej čistý tón, harmonické, lichou aproximaci obdélníku, obálky a kvíz. Zapni druhou a třetí harmonickou vedle základu. Porovnej obálky při stejných frekvencích. Model představuje ilustrativní tóny.                                           |
+| Jak počítač zachytí zvuk?           |     7 | Projdi převod mikrofonu, vzorkování, alias, kvantování, spektrum, vlastní ukázku a kvíz. Nastav vzorkovací frekvenci pod dvojnásobek tónu. Porovnej Hannovo spektrum místní syntetické ukázky s jejím PCM. Zkus odmítnutí oprávnění a použij ukázku. |
+| Dá se zvuk rozebrat na součástky?   |     6 | Projdi známý součet, FFT, délku okna, rekonstrukci, další signál a kvíz. Vyzkoušej krátké a dlouhé okno. Nech jedinou nejsilnější složku a porovnej graf i poslech s úsekem na stejné škále.                                                         |
+| Jak můžeme změnit zvuk?             |     6 | Projdi výšky, decibely, basy, středový filtr, předvolby a kvíz. Zeslab vyšší tón alespoň o 6 dB vůči hlubokému. Zvýrazni oblast kolem 1 kHz alespoň o 3 dB proti hlubokému tónu. Porovnej poslech původních a upravených vzorků.                     |
 
-Aktivní pokus má nejvýše jednu animační smyčku. Při změně kroku se komponenta odpojí a smyčka skončí. Při přechodu do Nastavení se animace zastaví a stav aktuálního kroku zůstane v paměti. Při návratu ke staršímu kroku se model otevře ve výchozí poloze. Ověřené úkoly a předpověď zůstanou uložené. V první lekci se neaktivuje mikrofon ani audio engine.
+## Jak fungují kroky a pokusy
+
+`course/curriculum.ts` sdružuje stabilní identifikátory a pořadí kroků. `course/firstLesson.ts` zachovává strukturu první lekce. `InteractiveLesson` řídí krok, potvrzení úkolu a původní `LessonQuiz`. Ověření úkolu čte aktuální výsledek modelu. Po neúspěšném ověření dostane student vodítko a může to zkusit znovu. Praktický krok lze přeskočit. Obnovení pokusu vrátí hodnoty modelu. Výsledek kvízu, splněné úkoly a potvrzené kroky mají vlastní stav.
+
+Model vlny používá sdílené fyzikální výpočty a vykreslování Canvasu. Výukové experimenty s živými grafy a se zvukem vlastní své ovladače a zvukové prostředky. Při změně kroku se uvolní. Při skrytí Výuky se zastaví animace, poslech i výukový mikrofon. V Nastavení lze změnit motiv a vrátit se k otevřenému kroku. Výukové PCM je v paměti bloku experimentu. Při opuštění kroku nebo přepnutí z Výuky se zahodí. Grafy stejných úseků používají společné měřítko pro porovnatelné amplitudy.
+
+Při rozšíření kurzu přidej stabilní ID a otázky do `lessonCatalog.ts` a pořadí kroků do `course/curriculum.ts`. Další model připoj přes `Demo.tsx` a ověř jeho výsledek i uvolnění zdrojů. Stávající ID zachovej kvůli obnově pokroku. Regresní testy pokrývají také přechod mezi kroky a načtení staršího kvízu.
 
 ## Odborné podklady všech lekcí
 
@@ -50,7 +65,7 @@ Simulace představuje jednu podélnou harmonickou vlnu v homogenním prostředí
 
 ## Pokrok a soukromí
 
-Klíč `sine.education.progress.v1` zůstává ve verzi 1. První lekce má nepovinnou položku `steps` s ID právě zobrazeného kroku, potvrzenými kroky, splněnými úkoly, předpovědí a příznakem otevřeného kvízu. Starší data se načítají přímo. Historické dokončení zůstává platné a žádný nový úkol se nepřipíše. Rozehraný starší kvíz se otevře v osmém kroku na původní otázce. Neplatné ID a neplatné hodnoty se zahodí. Načtení samo nic nezapisuje. Při selhání zápisu zůstává uložená verze a změny fungují v paměti.
+Klíč `sine.education.progress.v1` zůstává ve verzi 1. Každá lekce má nepovinnou položku `steps` s ID právě zobrazeného kroku, potvrzenými kroky, splněnými úkoly, předpovědí a příznakem otevřeného kvízu. Starší data se načítají přímo. Historické dokončení zůstává platné a žádný nový úkol se nepřipíše. Rozehraný starší kvíz se otevře ve shrnutí dané lekce na původní otázce. Kroky uložené v 009B1 si zachovají identifikátory. Neplatné ID a neplatné hodnoty se zahodí. Načtení samo nic nezapisuje. Při selhání zápisu zůstává uložená verze a změny fungují v paměti.
 
 Na zařízení se ukládá identifikátor poslední otevřené lekce, stav rozehrané otázky, potvrzené odpovědi a poslední i nejlepší skóre dokončených pokusů. Lekce se označí jako dokončená po zobrazení výsledku bez ohledu na skóre. Nový pokus ponechá předchozí skóre až do nového výsledku. Poškozená data se načítají jen v bezpečně použitelném rozsahu. Pokrok má vlastní klíč `sine.education.progress.v1`. Potvrzený reset smaže tento klíč a zachovává nahrávku v IndexedDB. Nepřístupné úložiště oznámí aplikace ve výuce a použije dočasný pokrok v paměti.
 
@@ -59,4 +74,9 @@ Na zařízení se ukládá identifikátor poslední otevřené lekce, stav rozeh
 1. Spusť zabalenou aplikaci s odpojenou sítí. Otevři **Výuku** a v první lekci projdi osm kroků. Najdi rovnováhu při nenulové amplitudě, potom vynuluj amplitudu a porovnej vzduch s vakuem. Dohrání všech úkolů ověř před výsledkem kvízu.
 2. V lekci o interferenci otevři rázy. Zkontroluj obálku a poslech spusť ručně. Zkus také ručně přepnout hlavní záložku a vrátit se k výuce. V lekci o digitálním zvuku zkus samohlásku a tlesknutí nebo použij náhradní pokus při odmítnutí mikrofonu.
 3. Ve výuce potvrď správnou i chybnou odpověď a ověř vysvětlení. Po čtyřech otázkách porovnej výsledek s přehledem. Otevři další lekci, začni kvíz, ukonči aplikaci a po spuštění použij možnost pokračovat.
-4. Reset nejprve zruš, potom potvrď. Ověř vynulování výuky a otevři v rekordéru původní uloženou nahrávku. V úzkém okně zkus výuku projít také klávesnicí, včetně výběru rádia a návratu z pokusu.
+4. Reset nejprve zruš, potom potvrď. Ověř vynulování výuky a otevři v rekordéru původní uloženou nahrávku. V úzkém okně zkus výuku projít také klávesnicí, včetně výběru rádia a přechodu mezi kroky.
+
+5. V lekci 6 začni vlastní nahrávku, zavři krok a ověř zhasnutí indikátoru mikrofonu. Nahraj krátkou samohlásku, porovnej průběh a FFT. Pak otevři Laboratoř a zkontroluj původní nahrávku. Poslech spusť vždy ručně.
+6. Zopakuj průchod ve světlém i tmavém motivu. Zkontroluj zejména kontrast popisků a čitelnost ovladačů při 320 px a při zvětšení. Poslech příkladů používá omezenou úroveň a krátký přechod. Začni s nízkou hlasitostí zařízení.
+
+Výuka používá stejný prohlížečový AudioWorklet a náhradní MediaRecorder jako rekordér, ale předává mu dočasné úložiště v paměti. Omezení oprávnění a podporu Safari sdílí s rekordérem. Místní syntetické signály používají skutečné PCM a FFT a fungují offline. Toto digitální měření používá normalizované vzorky, takže bez kalibrace neslouží k určení hladiny v dB SPL.

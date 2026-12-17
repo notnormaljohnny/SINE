@@ -1,32 +1,34 @@
 import {
   firstSteps,
   predictionOptions,
-  quizStepId,
+  type CourseStep,
   type Prediction,
-  type StepId,
 } from './firstLesson';
 
-export const taskIds = ['displacement', 'amplitude', 'vacuum'] as const;
-export type TaskId = (typeof taskIds)[number];
-
 export interface StepProgress {
-  current: StepId;
-  completed: StepId[];
-  solved: TaskId[];
+  current: string;
+  completed: string[];
+  solved: string[];
   prediction?: Prediction;
   quizOpen?: boolean;
 }
 
-export function startSteps(legacyQuiz = false): StepProgress {
+export function startSteps(
+  legacyQuiz = false,
+  steps: readonly CourseStep[] = firstSteps,
+): StepProgress {
   return {
-    current: legacyQuiz ? quizStepId : firstSteps[0].id,
+    current: (legacyQuiz ? steps.at(-1)! : steps[0]).id,
     completed: [],
     solved: [],
     quizOpen: legacyQuiz,
   };
 }
 
-export function parseSteps(value: unknown): StepProgress | undefined {
+export function parseSteps(
+  value: unknown,
+  steps: readonly CourseStep[] = firstSteps,
+): StepProgress | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     return;
   const { current, completed, solved, prediction, quizOpen } = value as Record<
@@ -34,33 +36,29 @@ export function parseSteps(value: unknown): StepProgress | undefined {
     unknown
   >;
   return {
-    current:
-      firstSteps.find(({ id }) => id === current)?.id ?? firstSteps[0].id,
-    completed: firstSteps
-      .map(({ id }) => id)
+    current: steps.find(({ id }) => id === current)?.id ?? steps[0].id,
+    completed: steps
       .filter(
-        (id) =>
+        ({ id, task }) =>
           Array.isArray(completed) &&
           completed.includes(id) &&
-          (!taskIds.some((task) => task === id) ||
-            (Array.isArray(solved) && solved.includes(id))),
-      ),
-    solved: taskIds.filter(
-      (id) => Array.isArray(solved) && solved.includes(id),
+          (!task || (Array.isArray(solved) && solved.includes(task))),
+      )
+      .map(({ id }) => id),
+    solved: steps.flatMap(({ task }) =>
+      task && Array.isArray(solved) && solved.includes(task) ? [task] : [],
     ),
     prediction: predictionOptions.find(([id]) => id === prediction)?.[0],
-    quizOpen: current === quizStepId && quizOpen === true,
+    quizOpen: current === steps.at(-1)?.id && quizOpen === true,
   };
 }
 
-function addOnce<T>(values: T[], value: T): T[] {
+function addOnce(values: string[], value: string) {
   return values.includes(value) ? values : [...values, value];
 }
-
-export function markStep(progress: StepProgress, id: StepId) {
+export function markStep(progress: StepProgress, id: string) {
   return { ...progress, completed: addOnce(progress.completed, id) };
 }
-
-export function markTask(progress: StepProgress, id: TaskId) {
+export function markTask(progress: StepProgress, id: string) {
   return { ...markStep(progress, id), solved: addOnce(progress.solved, id) };
 }

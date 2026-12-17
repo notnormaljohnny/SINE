@@ -1,8 +1,36 @@
+export type DemoMode =
+  | 'propagation'
+  | 'tracking'
+  | 'travel'
+  | 'materials'
+  | 'vacuum'
+  | 'tone'
+  | 'level'
+  | 'length'
+  | 'constructive'
+  | 'destructive'
+  | 'beats'
+  | 'pure'
+  | 'harmonics'
+  | 'square'
+  | 'envelope'
+  | 'sampling'
+  | 'quantize'
+  | 'recording'
+  | 'known'
+  | 'components'
+  | 'reconstruction'
+  | 'lowshelf'
+  | 'peaking'
+  | 'highshelf'
+  | 'effects';
+
 type StepContent =
   | { kind: 'illustration' }
   | { kind: 'string'; mode: 'motion' | 'position' | 'amplitude' }
   | { kind: 'wave'; mode: 'compression' | 'tracking' | 'vacuum' }
-  | { kind: 'quiz' };
+  | { kind: 'quiz' }
+  | { kind: 'demo'; mode: DemoMode; practice?: string };
 
 export interface CourseStep<Id extends string = string> {
   id: Id;

@@ -2,11 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import Decomposition from './features/analyzer/Decomposition';
 import { usePreviewPlayback } from './features/analyzer/usePreviewPlayback';
 import LearningModule from './features/education/LearningModule';
-import {
-  lessons,
-  type Experiment,
-  type WavePresetId,
-} from './features/education/lessonCatalog';
+import { lessons } from './features/education/lessonCatalog';
 import SoundPhysics from './features/education/physics/SoundPhysics';
 import Recorder from './features/recorder/Recorder';
 import { useRecorder } from './features/recorder/useRecorder';
@@ -19,7 +15,7 @@ import {
   useLearningProgress,
   type LessonId,
 } from './features/education/learningProgress';
-import { firstLessonId } from './features/education/course/firstLesson';
+import { curriculum } from './features/education/course/curriculum';
 import { startSteps } from './features/education/course/stepProgress';
 import Navigation, { type Section } from './shell/Navigation';
 import Overview, { tools, type Tool } from './shell/Overview';
@@ -39,13 +35,7 @@ export default function App({
   const [selected, setSelected] = useState<Tool>('physics');
   const [openedLearning, setOpenedLearning] = useState(false);
   const [lessonId, setLessonId] = useState<LessonId>();
-  const [quiz, setQuiz] = useState(false);
-  const [experimentReturn, setExperimentReturn] = useState<string>();
   const [focusId, setFocusId] = useState<string>();
-  const [presetRequest, setPresetRequest] = useState<{
-    id: WavePresetId;
-    revision: number;
-  }>();
   const [openedSynthesis, setOpenedSynthesis] = useState(false);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const pcm = 'pcm' in recorder.state ? recorder.state.pcm : undefined;
@@ -76,27 +66,6 @@ export default function App({
     setFocusId(undefined);
   }, [focusId]);
 
-  function openExperiment({ target }: Experiment, returnId: string) {
-    setExperimentReturn(returnId);
-    if (target.tool === 'synthesis') {
-      setPresetRequest((previous) => ({
-        id: target.preset,
-        revision: (previous?.revision ?? 0) + 1,
-      }));
-    }
-    const destination = target.tool === 'equalizer' ? 'recorder' : target.tool;
-    select(destination);
-    setFocusId(
-      target.tool === 'equalizer' && pcm ? 'spectrum-title' : destination,
-    );
-  }
-
-  function returnToLesson() {
-    showSection('learning');
-    setFocusId(experimentReturn);
-    setExperimentReturn(undefined);
-  }
-
   function stopTool() {
     preview.stop();
     recorder.pause();
@@ -108,7 +77,6 @@ export default function App({
     if (inLab) stopTool();
     if (next === 'learning') {
       setOpenedLearning(true);
-      setExperimentReturn(undefined);
     }
     if (next === 'overview' || next === 'settings') setFocusId(`${next}-title`);
     if (next === 'lab') setFocusId('lab-title');
@@ -127,23 +95,20 @@ export default function App({
     const entry = progress.lessons[id] ?? {};
     const attempt = Boolean(entry.attempt);
     setLessonId(id);
-    setQuiz(attempt);
     learning.save({
       ...progress,
       lastLesson: id,
       lessons: {
         ...progress.lessons,
-        [id]:
-          id === firstLessonId && !entry.steps
-            ? { ...entry, steps: startSteps(attempt) }
-            : entry,
+        [id]: !entry.steps
+          ? { ...entry, steps: startSteps(attempt, curriculum[id]) }
+          : entry,
       },
     });
   }
 
   function showLessonList() {
     setLessonId(undefined);
-    setQuiz(false);
   }
 
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -191,11 +156,8 @@ export default function App({
                   active={inLearning}
                   learning={learning}
                   activeId={lessonId}
-                  quiz={quiz}
-                  setQuiz={setQuiz}
                   onOpen={openLesson}
                   onList={showLessonList}
-                  onExperiment={openExperiment}
                 />
               </div>
             )}
@@ -203,20 +165,6 @@ export default function App({
               <h1 id="lab-title" tabIndex={-1}>
                 Laboratoř
               </h1>
-              {experimentReturn && inLab && (
-                <div className="education-return">
-                  <button
-                    type="button"
-                    disabled={recordingInProgress}
-                    onClick={returnToLesson}
-                  >
-                    Zpět k lekci
-                  </button>
-                  {recordingInProgress && (
-                    <span> Nejdřív ukonči nebo zruš nahrávání.</span>
-                  )}
-                </div>
-              )}
               <div
                 className="intro-nav lab-tabs"
                 role="tablist"
@@ -299,13 +247,7 @@ export default function App({
                 hidden={selected !== 'synthesis'}
                 tabIndex={-1}
               >
-                {openedSynthesis && (
-                  <Synthesis
-                    key={presetRequest?.revision ?? 0}
-                    initialPreset={presetRequest?.id}
-                    preview={preview}
-                  />
-                )}
+                {openedSynthesis && <Synthesis preview={preview} />}
               </div>
             </section>
           </div>

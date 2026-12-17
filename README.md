@@ -27,7 +27,7 @@ GitHub Actions spouští kontroly při pull requestu a při pushi do větve `mai
 
 ## Stav vývoje
 
-Verze 0.9.0 se otevírá na **Přehledu** se stavem výuky a přímým vstupem do nástrojů. V **Nastavení** lze změnit výchozí tmavý režim na světlý. Volba zůstává uložená místně. V sekci **Laboratoř** najdeš všechny čtyři nástroje. Simulace **Fyzika zvuku** propojuje pohyb zdroje a částic s prostorovým grafem a časovým grafem virtuální sondy. Ukazuje podélnou harmonickou vlnu ve vzduchu, vodě a oceli a kmitající zdroj ve vakuu. Používá zpomalený čas, zvětšené výchylky a relativní tlak či kompresi. Rychlosti jsou orientační. Každé prostředí je homogenní. SINE-008A byla ručně vyzkoušena. SINE-008B přidává výukové předvolby a kontextové vysvětlivky. V části **Výuka** najdeš osm lekcí s pokusy ve stávajících nástrojích a se čtyřmi otázkami na lekci. Pokrok zůstává v místním profilu a lze jej potvrzeným resetem vymazat nezávisle na nahrávce. Scénář ručního ověření a odborné zdroje uvádí [dokumentace výuky](docs/EDUCATION.md).
+Verze 0.9.0 se otevírá na **Přehledu** se stavem výuky a přímým vstupem do nástrojů. V **Nastavení** lze změnit výchozí tmavý režim na světlý. Volba zůstává uložená místně. V sekci **Laboratoř** najdeš všechny čtyři nástroje. Simulace **Fyzika zvuku** propojuje pohyb zdroje a částic s prostorovým grafem a časovým grafem virtuální sondy. Ukazuje podélnou harmonickou vlnu ve vzduchu, vodě a oceli a kmitající zdroj ve vakuu. Používá zpomalený čas, zvětšené výchylky a relativní tlak či kompresi. Rychlosti jsou orientační. Každé prostředí je homogenní. SINE-008A byla ručně vyzkoušena. SINE-008B přidává výukové předvolby a kontextové vysvětlivky. V části **Výuka** najdeš osm krokových lekcí s pokusy přímo ve Výuce a se čtyřmi otázkami na lekci. Všechny pokusy lze absolvovat offline a ke každému měření s mikrofonem je k dispozici místní syntetický signál. Pokrok zůstává v místním profilu a lze jej potvrzeným resetem vymazat nezávisle na nahrávce. Scénář ručního ověření a odborné zdroje uvádí [dokumentace výuky](docs/EDUCATION.md).
 
 **Nahrávání a spektrum** nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše deset sekund a ukládá se místně v prohlížeči.
 
@@ -107,7 +107,7 @@ V Safari na macOS může během nahrávání nežádoucím způsobem kolísat hl
 | Umístění                         | Odpovědnost                                                            |
 | -------------------------------- | ---------------------------------------------------------------------- |
 | `src/components/`, `src/styles/` | Komponenty a styly rozhraní                                            |
-| `src/features/`                  | Budoucí výukové a experimentální moduly                                |
+| `src/features/`                  | Výukové lekce a laboratorní nástroje                                   |
 | `src/audio/`, `src/dsp/`         | Budoucí práce se zvukem a výpočty signálů                              |
 | `src/workers/`, `src/utils/`     | Budoucí práce na pozadí a sdílené pomocné funkce                       |
 | `public/`                        | Statické soubory                                                       |

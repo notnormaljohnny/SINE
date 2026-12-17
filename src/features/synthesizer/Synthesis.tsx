@@ -1,6 +1,5 @@
 import { useId, useMemo, useState } from 'react';
 import type { usePreviewPlayback } from '../analyzer/usePreviewPlayback';
-import type { WavePresetId } from '../education/lessonCatalog';
 import LearningNote from '../education/LearningNote';
 import { wavePresets } from '../education/wavePresets';
 import WavePlot, { WAVE_COLORS } from '../../components/WavePlot';
@@ -82,23 +81,14 @@ function FrequencyControl({
 
 export default function Synthesis({
   preview,
-  initialPreset,
 }: {
-  initialPreset?: WavePresetId;
   preview: ReturnType<typeof usePreviewPlayback>;
 }) {
-  const selectedPreset = wavePresets.find(({ id }) => id === initialPreset);
-  const [components, setComponents] = useState<SineComponent[]>(
-    () =>
-      selectedPreset?.components.map((component) => ({ ...component })) ??
-      initial,
-  );
+  const [components, setComponents] = useState<SineComponent[]>(initial);
   const [showOverlay, setShowOverlay] = useState(false);
   const [stacked, setStacked] = useState(false);
-  const [presetId, setPresetId] = useState<string>(initialPreset ?? '');
-  const [timeView, setTimeView] = useState<'short' | 'long'>(
-    selectedPreset?.timeView ?? 'short',
-  );
+  const [presetId, setPresetId] = useState('');
+  const [timeView, setTimeView] = useState<'short' | 'long'>('short');
   const preset = wavePresets.find(({ id }) => id === presetId);
   const beats = useMemo(() => beatEnvelope(components), [components]);
   const showEnvelope = timeView === 'long' && beats !== null;

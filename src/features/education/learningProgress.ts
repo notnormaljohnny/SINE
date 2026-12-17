@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { lessons, type Lesson } from './lessonCatalog';
-import { firstLessonId } from './course/firstLesson';
+import { curriculum } from './course/curriculum';
 import { parseSteps, type StepProgress } from './course/stepProgress';
 
 export const PROGRESS_KEY = 'sine.education.progress.v1';
@@ -132,8 +132,8 @@ export function parseProgress(raw: string | null): LearningProgress {
       attempt: parseAttempt(entry.attempt, lesson),
       lastScore,
       bestScore,
-      ...(lesson.id === firstLessonId && entry.steps !== undefined
-        ? { steps: parseSteps(entry.steps) }
+      ...(entry.steps !== undefined
+        ? { steps: parseSteps(entry.steps, curriculum[lesson.id]) }
         : {}),
     };
   }

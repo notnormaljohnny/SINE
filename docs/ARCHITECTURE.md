@@ -98,12 +98,12 @@ Graf používá matematický součet bez úpravy pro poslech. PCM vychází ze s
 
 ### Lekce, kvízy a místní pokrok
 
-`lessonCatalog.ts` obsahuje české lekce, pokyny k pokusům, očekávaná pozorování, otázky a stabilní identifikátory. Cíl pokusu je typovaný odkaz do existujícího nástroje. `App.tsx` drží místo návratu a při návratu obnoví zaměření tlačítka. Přechod může přednastavit syntézu. Nahrávání i poslech vyžadují vlastní uživatelskou akci. Simulace se při otevření výuky pozastaví.
+`lessonCatalog.ts` obsahuje české názvy, výukové cíle, otázky a stabilní identifikátory. `course/curriculum.ts` propojuje kroky s ovladači, úkoly a původními kvízy. Výuka používá společné fyzikální výpočty, DSP a audio API s odděleným stavem ovladačů. Výukový rekordér předává audio enginu úložiště v paměti a při změně kroku dočasné PCM uvolní. Nahrávání i poslech vyžadují vlastní uživatelskou akci. Laboratorní simulace se při otevření Výuky pozastaví.
 
 `LessonQuiz.tsx` potvrzuje jednu odpověď najednou a vysvětluje výsledek. `learningProgress.ts` ukládá jen stav lekcí pod verzovaným klíčem `sine.education.progress.v1` v localStorage. Stav nahrávky nadále patří do IndexedDB. Při nepřístupném úložišti zůstává pokrok dostupný v paměti běžící aplikace. Podrobnosti a ověřené odborné zdroje uvádí [dokumentace výuky](EDUCATION.md).
 
 ## Aplikační shell v 0.9.0
 
-`App.tsx` drží aktivní sekci, vybraný nástroj a jedinou instanci výukového stavu pro Přehled i Výuku. Nástroje si ponechávají stav při skrytí. Přechod z laboratoře ukončí náhled a pozastaví přehrávání. Výukový pokus může načíst předvolbu a vrátit zaměření do lekce.
+`App.tsx` drží aktivní sekci, vybraný nástroj a jedinou instanci výukového stavu pro Přehled i Výuku. Nástroje si ponechávají stav při skrytí. Přechod z laboratoře ukončí náhled a pozastaví přehrávání. Standardní navigace umožňuje přejít mezi Výukou a Laboratoří. Každá sekce obnovuje vlastní pracovní stav a výukové pokusy zůstávají uvnitř Výuky.
 
 `shell/theme.ts` ukládá motiv pod `sine.preferences.v1` a před vykreslením nastavuje motiv kořene dokumentu. Existující `sine.education.progress.v1`, databáze `sine` v IndexedDB, desktopový profil a protokol `app://sine` používají stejné identifikátory. Vizuální pravidla uvádí [SINE Resonance](DESIGN.md).
