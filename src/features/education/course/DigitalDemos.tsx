@@ -279,7 +279,7 @@ function FrequencyPlot({
 
 function spectrumData(pcm: PcmSignal) {
   const info = analyzeSpectrum(pcm.channels[0], pcm.sampleRate);
-  if (!info) return { limit: 0, values: [], peak: 0, peakDb: -90 };
+  if (!info) return { limit: 0, values: [], peak: 0, peakDb: -90, binWidth: 0 };
   const last = Math.min(
     info.amplitudes.length - 1,
     Math.floor(6000 / info.binWidth),
@@ -296,6 +296,7 @@ function spectrumData(pcm: PcmSignal) {
     limit: last * info.binWidth,
     values,
     peak: strongest * info.binWidth,
+    binWidth: info.binWidth,
     peakDb: 20 * Math.log10(Math.max(info.amplitudes[strongest], 1e-8)),
   };
 }
@@ -397,6 +398,7 @@ export function RecordingDemo(props: DemoProps) {
   const signal = useTeachingSignal(props.active);
   const playback = useCoursePlayback(props.active);
   const [shown, showSpectrum] = useState(false);
+  const [reading, setReading] = useState('');
   const spectrum = useMemo(() => spectrumData(signal.pcm), [signal.pcm]);
   return (
     <>
@@ -445,18 +447,39 @@ export function RecordingDemo(props: DemoProps) {
           { kind: 'original', label: 'Přehrát ukázku', pcm: () => signal.pcm },
         ]}
       />
+      {props.practice && shown && (
+        <label className="course-medium">
+          Odečtená frekvence (Hz)
+          <input
+            type="number"
+            min={0}
+            max={signal.pcm.sampleRate / 2}
+            step="any"
+            value={reading}
+            onChange={(event) => setReading(event.currentTarget.value)}
+          />
+        </label>
+      )}
       <Practice
         title={props.practice}
         solved={props.solved}
         onSolved={props.onSolved}
-        hint="Zobraz spektrum. Pokud je nahrávka tichá, přepni na syntetickou ukázku."
+        hint="Zobraz spektrum a opiš přibližnou frekvenci dominantní složky. Pro tichou nahrávku použij syntetickou ukázku."
         evaluate={() => {
-          const passed = shown && spectrum.peakDb > -80;
+          const measurable = shown && spectrum.peakDb > -80;
+          const estimate = reading === '' ? NaN : Number(reading);
+          const passed =
+            measurable &&
+            estimate >= 0 &&
+            estimate <= signal.pcm.sampleRate / 2 &&
+            Math.abs(estimate - spectrum.peak) <= spectrum.binWidth;
           return {
             passed,
             text: passed
               ? `Nejsilnější vypočtený FFT bin leží poblíž ${readable(spectrum.peak)} Hz.`
-              : 'Pro kontrolu zobraz spektrum signálu s výraznou složkou.',
+              : measurable
+                ? 'Odečti frekvenci dominantní složky v Hz. Číslo v dBFS označuje její úroveň.'
+                : 'Pro kontrolu zobraz spektrum signálu s výraznou složkou.',
           };
         }}
       />

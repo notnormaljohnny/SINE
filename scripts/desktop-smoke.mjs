@@ -431,8 +431,16 @@ async function walkCourseLesson(evaluate, send, lesson) {
         await toggle(2);
       }
       if (lesson === 6 && step === 3) await setCourseRange(evaluate, 1, 10);
-      if (lesson === 6 && step === 6)
+      if (lesson === 6 && step === 6) {
         await clickVisible(evaluate, 'Zobrazit spektrum');
+        await clickVisible(evaluate, 'Ověřit výsledek');
+        assert.match(await task(), /Odečti frekvenci/);
+        await evaluate(`(() => {
+          const field = document.querySelector('.interactive-lesson input[type=number]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '220');
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        })()`);
+      }
       if (lesson === 7) {
         const options = await evaluate(
           "document.querySelectorAll('.course-components input').length",

@@ -208,7 +208,7 @@ export const curriculum = {
       'Vlastní krátký zvuk',
       'Porovnej samohlásku a tlesknutí. Mikrofon je volitelný. Při odmítnutí oprávnění nebo bez zařízení použij připravený místní signál.',
       'recording',
-      'Zobraz spektrum skutečného vzorkovaného signálu a odečti dominantní frekvenci.',
+      'Zobraz spektrum a zadej odečtenou frekvenci dominantní složky v Hz.',
     ),
     review(
       'Vzorkování vybírá okamžiky měření, kvantování vybírá dovolené úrovně. Každý graf odpovídá na jinou otázku.',
