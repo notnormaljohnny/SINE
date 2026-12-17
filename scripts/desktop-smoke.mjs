@@ -933,10 +933,15 @@ try {
       );
     }
     await setMedium('vacuum');
-    assert.deepEqual((await physicsLayout()).columns, []);
-    assert.deepEqual((await physicsLayout()).lengths, []);
+    await waitFor(async () => {
+      const { columns, lengths } = await physicsLayout();
+      return columns.length === 0 && lengths.length === 0;
+    }, 'Po přepnutí do vakua zůstaly zobrazené částice nebo vlnové délky.');
     await setMedium('water');
-    assert.ok((await physicsLayout()).columns.length > 0);
+    await waitFor(
+      async () => (await physicsLayout()).columns.length > 0,
+      'Částice se po návratu z vakua neobnovily.',
+    );
     const highlighted = await physicsLayout();
     await evaluate(
       "document.querySelector('#physics .physics-check input').click()",
@@ -1455,45 +1460,18 @@ try {
   });
 
   await run(async (evaluate, send) => {
-    assert.equal(
-      await evaluate('document.documentElement.dataset.theme'),
-      'light',
-    );
-    assert.equal(
-      await evaluate("document.querySelector('.overview progress').value"),
-      8,
-    );
-    assert.match(
-      await evaluate("document.querySelector('.overview-last').textContent"),
-      /Co je vlastně zvuk/,
-    );
-    await evaluate(
-      "document.querySelector('.overview .primary-action').click()",
-    );
-    assert.match(
-      await evaluate(
-        "document.querySelector('.course-position p').textContent",
-      ),
-      /Krok 6 z 8.*Dokončeno 8 z 8/,
-    );
-    await clickVisible(evaluate, 'Zpět na výukovou cestu');
-    await chooseTheme(evaluate, 'dark');
+    const profileBeforeTeaching = await evaluate(`({
+      progress: localStorage.getItem('sine.education.progress.v1'),
+      preferences: localStorage.getItem('sine.preferences.v1'),
+    })`);
     await waitFor(
-      () => evaluate("Boolean(document.querySelector('#spectrum-title'))"),
-      'Nahrávka po restartu chybí.',
+      () =>
+        evaluate(
+          "document.querySelector('#recorder .signal-details dd')?.textContent === '10 s'",
+        ),
+      'Test oddělené výukové nahrávky potřebuje původní laboratorní nahrávku.',
     );
-    await openTool(evaluate, 'recorder');
-    await evaluate(
-      `localStorage.setItem('sine.desktop.smoke.unrelated', 'preserve')`,
-    );
-    await openTool(evaluate, 'physics');
     await clickVisible(evaluate, 'Výuka');
-    assert.equal(
-      await evaluate(
-        "document.querySelector('.education-module progress').value",
-      ),
-      8,
-    );
     await clickVisible(evaluate, 'Jak počítač zachytí zvuk?');
     await clickVisible(evaluate, 'Předchozí krok');
     assert.match(
@@ -1594,9 +1572,58 @@ try {
         false,
       );
     }
-    await chooseTheme(evaluate, 'dark');
-    await clickVisible(evaluate, 'Výuka');
+    await evaluate(`(() => {
+      const values = ${JSON.stringify(profileBeforeTeaching)};
+      for (const [key, value] of [
+        ['sine.education.progress.v1', values.progress],
+        ['sine.preferences.v1', values.preferences],
+      ]) {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      }
+    })()`);
+  });
+
+  await run(async (evaluate, send) => {
+    assert.equal(
+      await evaluate('document.documentElement.dataset.theme'),
+      'light',
+    );
+    assert.equal(
+      await evaluate("document.querySelector('.overview progress').value"),
+      8,
+    );
+    assert.match(
+      await evaluate("document.querySelector('.overview-last').textContent"),
+      /Co je vlastně zvuk/,
+    );
+    await evaluate(
+      "document.querySelector('.overview .primary-action').click()",
+    );
+    assert.match(
+      await evaluate(
+        "document.querySelector('.course-position p').textContent",
+      ),
+      /Krok 6 z 8.*Dokončeno 8 z 8/,
+    );
     await clickVisible(evaluate, 'Zpět na výukovou cestu');
+    await chooseTheme(evaluate, 'dark');
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('#spectrum-title'))"),
+      'Nahrávka po restartu chybí.',
+    );
+    await openTool(evaluate, 'recorder');
+    await evaluate(
+      `localStorage.setItem('sine.desktop.smoke.unrelated', 'preserve')`,
+    );
+    await openTool(evaluate, 'physics');
+    await clickVisible(evaluate, 'Výuka');
+    assert.equal(
+      await evaluate(
+        "document.querySelector('.education-module progress').value",
+      ),
+      8,
+    );
     await clickVisible(evaluate, 'Jak můžeme změnit zvuk?');
     assert.match(
       await evaluate(
