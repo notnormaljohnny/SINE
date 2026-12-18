@@ -75,9 +75,9 @@ Na zařízení se ukládá identifikátor poslední otevřené lekce, stav rozeh
 
 ## Ruční ověření
 
-1. Spusť zabalenou aplikaci s odpojenou sítí. Otevři **Výuku** a v první lekci projdi osm částí. Najdi rovnováhu při nenulové amplitudě, potom vynuluj amplitudu a porovnej vzduch s vakuem. Dohrání všech úkolů ověř před výsledkem kvízu.
+1. Otevři produkční web, počkej na připravený offline režim a pak odpoj síť. Otevři **Výuku** a v první lekci projdi osm částí. Najdi rovnováhu při nenulové amplitudě, potom vynuluj amplitudu a porovnej vzduch s vakuem. Dohrání všech úkolů ověř před výsledkem kvízu.
 2. V lekci o interferenci otevři rázy. Zkontroluj obálku a poslech spusť ručně. Zkus také ručně přepnout hlavní záložku a vrátit se k výuce. V lekci o digitálním zvuku zkus samohlásku a tlesknutí nebo použij náhradní pokus při odmítnutí mikrofonu.
-3. Ve výuce potvrď správnou i chybnou odpověď a ověř vysvětlení. Po čtyřech otázkách porovnej výsledek s přehledem. Otevři další lekci, začni kvíz, ukonči aplikaci a po spuštění použij možnost pokračovat.
+3. Ve výuce potvrď správnou i chybnou odpověď a ověř vysvětlení. Po čtyřech otázkách porovnej výsledek s přehledem. Otevři další lekci, začni kvíz, zavři kartu a po novém otevření použij možnost pokračovat.
 4. Reset nejprve zruš, potom potvrď. Ověř vynulování výuky a otevři v rekordéru původní uloženou nahrávku. V úzkém okně zkus výuku projít také klávesnicí, včetně výběru rádia a přechodu mezi částmi.
 
 5. V lekci 6 začni vlastní nahrávku, opusť část a ověř zhasnutí indikátoru mikrofonu. Nahraj krátkou samohlásku, porovnej průběh a FFT. Pak otevři Laboratoř a zkontroluj původní nahrávku. Poslech spusť vždy ručně.

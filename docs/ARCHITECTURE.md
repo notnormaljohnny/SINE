@@ -47,13 +47,17 @@ Přehrávač srovnání vytváří jeden zdroj pro aktivní výřez a opakován�
 
 Aplikace udržuje nastavení experimentů při změně záložky. Přechod pozastaví přehrávání celé nahrávky nebo ukončí poslech krátkého výřezu či syntézy. Pokud probíhá nahrávání nebo žádost o mikrofon, přechod ji zruší. Samostatné grafy a překryv používají společnou časovou osu. Výpočet syntézy převádí fázi na radiány a pro grafy i PCM používá stejnou sinusovou funkci. Společné zeslabení omezuje horní odhad špičky při poslechu na 0,8. Jen přehrávaná ukázka má na obou koncích 15 ms přechod.
 
-Úložiště zapisuje jedinou položku se vzorky Float32 a vzorkovací frekvencí. Čtení i změny čekají na dokončení transakce a požadavky v jedné instanci jdou postupně. Stav rekordéru odmítne pozdní načtení po uložení nebo smazání. Chyba zápisu nechá nahrávku v paměti a UI nabízí nový pokus. Vymazání se týká pouze položky nahrávky. Datová vrstva nemá závislost na Reactu. Všechny potřebné soubory se sestavují lokálně pro běh bez internetu z lokálního serveru a pro budoucí zabalení do Electronu.
+Úložiště zapisuje jedinou položku se vzorky Float32 a vzorkovací frekvencí. Čtení i změny čekají na dokončení transakce a požadavky v jedné instanci jdou postupně. Stav rekordéru odmítne pozdní načtení po uložení nebo smazání. Chyba zápisu nechá nahrávku v paměti a UI nabízí nový pokus. Vymazání se týká pouze položky nahrávky. Datová vrstva nemá závislost na Reactu. Všechny potřebné soubory se sestavují lokálně pro webový běh a připravují se v offline cache.
 
-## Desktop v 0.6.0
+## Webová distribuce a PWA v 0.9.0
 
-Electron main process vytvoří izolovaný a sandboxovaný renderer bez Node.js a preloadu. Produkční protokol `app://sine` servíruje soubory z distribučního adresáře uvnitř ASAR. Vrací přísnou CSP, session blokuje síťové a souborové požadavky a okno odmítá cizí navigaci i vyskakovací okna. Vývojový režim načítá pouze lokální Vite se samostatným profilem.
+Aplikace používá standardní webová API. React, DSP, IndexedDB a AudioWorklet nepotřebují Electron. Vite vytváří statickou distribuci s relativní base URL `./`, stejný výstup lze provozovat pod `/SINE/` nebo v kořeni vlastní domény. Vývojový server má vlastní origin.
 
-Oprávnění je vyhrazeno hlavnímu rámci aplikace a mikrofonu. macOS používá žádost Electronu a český popis v Info.plist. AudioWorklet se načítá ze stejného originu jako renderer. Default session má trvalý profil a IndexedDB používá stabilní origin. Packager přenáší do macOS aplikace stávající webové licence a oficiální oznámení z distribučního archivu Electronu a Chromia.
+`webDistribution.ts` při sestavení vytvoří identifikátor buildu z jeho souborů a zdrojové šablony service workeru. Generovaný manifest offline souborů obsahuje integritu SHA-256 každého statického prostředku včetně workletu. Service worker dokončí instalaci až po uložení všech souborů. Obsluhuje jen známé statické prostředky a vstupní dokument z cache příslušného buildu. Chybějící prostředek lze obnovit z dostupné sítě pouze při ověřené integritě. Aktualizace čeká na zavření všech ovládaných stránek. Cache jiných originů, IndexedDB a LocalStorage se při přechodu nemění.
+
+Webová CSP je deklarována v produkčním HTML. Povolené skripty, workery, data i síťové požadavky jsou místní. Inline styly jsou nutné pro grafy a rozhraní. Meta CSP neobsahuje `frame-ancestors`, které vyžaduje HTTP hlavičku. Bezpečné webové prostředí a oprávnění řídí prohlížeč. Při skrytí stránky nebo události `pagehide` se zruší probíhající vstup a zastaví nebo pozastaví přehrávání. Návrat z pozadí zvuk automaticky nespouští.
+
+Historická desktopová distribuce je dostupná ve výchozím commitu `8ca2c4575acff9a544c47c4d81252131fa837287`. Její zvláštní origin `app://sine` má vlastní uživatelská data. Webová distribuce neobsahuje Electron ani jeho FFmpeg. Historické licenční podmínky DMG tím nezanikají. Podrobnosti viz [webová dokumentace](WEB.md).
 
 ## Ekvalizér v 0.7.2
 
@@ -106,4 +110,4 @@ Graf používá matematický součet bez úpravy pro poslech. PCM vychází ze s
 
 `App.tsx` drží aktivní sekci, vybraný nástroj a jedinou instanci výukového stavu pro Přehled i Výuku. Nástroje si ponechávají stav při skrytí. Přechod z laboratoře ukončí náhled a pozastaví přehrávání. Standardní navigace umožňuje přejít mezi Výukou a Laboratoří. Každá sekce obnovuje vlastní pracovní stav a výukové pokusy zůstávají uvnitř Výuky.
 
-`shell/theme.ts` ukládá motiv pod `sine.preferences.v1` a před vykreslením nastavuje motiv kořene dokumentu. Existující `sine.education.progress.v1`, databáze `sine` v IndexedDB, desktopový profil a protokol `app://sine` používají stejné identifikátory. Vizuální pravidla uvádí [SINE Resonance](DESIGN.md).
+`shell/theme.ts` ukládá motiv pod `sine.preferences.v1` a před vykreslením nastavuje motiv kořene dokumentu. Existující `sine.education.progress.v1` a databáze `sine` v IndexedDB zachovávají stejné identifikátory; data jsou vázaná na webový origin a profil. Vizuální pravidla uvádí [SINE Resonance](DESIGN.md).

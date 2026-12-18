@@ -49,3 +49,9 @@
 
 1. **Výukové předvolby v existující syntéze.** Stabilní identifikátor spojuje parametry se stručným pokusem. Nastavení se po načtení upravuje stejnými ovladači jako ruční syntéza. Lekce mohou později použít stejnou definici.
 2. **Samostatné měřítko času a ochrana poslechu.** Dlouhý pohled ukazuje obálku dvojice blízkých tónů. U ostatních hustých průběhů ukazuje rozsah po sloupcích. Společný ochranný násobek patří pouze do poslechu.
+
+## SINE-009W
+
+1. **Statický web jako primární platforma.** Relativní base URL umožňuje provoz pod /SINE/ i na vlastní doméně. Pages workflow vyžaduje ruční spuštění z main.
+2. **Offline soubory podle obsahu buildu.** Service worker ukládá statické prostředky s kontrolou integrity a čeká s aktualizací na uzavření starých klientů. Uživatelská data zůstávají v původních schématech webového originu.
+3. **Regrese v prohlížečích.** Playwright je vývojová závislost. Původní rozsáhlý desktopový smoke test běží v Chromium a doplňuje ho samostatné cross-browser ověření.

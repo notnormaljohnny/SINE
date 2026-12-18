@@ -52,15 +52,23 @@ export default function Recorder({
     const element = section.current;
     if (!element) return;
     let reserved = 0;
+    let pending: number | undefined;
     const observer = new ResizeObserver(() => {
       // Retain the section's footprint when a state temporarily removes graphs.
       const height = Math.ceil(element.getBoundingClientRect().height);
       if (height <= reserved) return;
       reserved = height;
-      element.style.minBlockSize = `${reserved}px`;
+      if (pending !== undefined) cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {
+        pending = undefined;
+        element.style.minBlockSize = `${reserved}px`;
+      });
     });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (pending !== undefined) cancelAnimationFrame(pending);
+    };
   }, []);
   const pcm = 'pcm' in state ? state.pcm : undefined;
   const busy = [

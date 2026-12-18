@@ -607,6 +607,7 @@ describe('modul nahrávání v DOM', () => {
     await click('Zastavit nahrávání');
     bounds.mockReturnValue({ height: 900 } as DOMRect);
     resizeCallbacks.get(section)!();
+    raf.mock.lastCall?.[0](performance.now());
     expect(section.style.minBlockSize).toBe('900px');
     await click('Přehrát nahrávku');
     const pause = button('Pozastavit');
@@ -2346,6 +2347,55 @@ describe('modul nahrávání v DOM', () => {
     expect(node.start).not.toHaveBeenCalled();
     await click('Přehrát nahrávku');
     expect(status()).toBe('Probíhá přehrávání.');
+  });
+
+  it('při skrytí stránky bezpečně zruší probíhající nahrávání', async () => {
+    await click('Spustit nahrávání');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await act(async () =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    );
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(status()).not.toBe('Probíhá nahrávání.');
+    expect(storage.save).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    await act(async () =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    );
+    expect(getUserMedia).toHaveBeenCalledOnce();
+  });
+
+  it('při pagehide zruší i čekající oprávnění a uvolní pozdě získaný stream', async () => {
+    let permit!: (stream: unknown) => void;
+    getUserMedia.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          permit = resolve;
+        }),
+    );
+    await click('Spustit nahrávání');
+    await act(async () => window.dispatchEvent(new Event('pagehide')));
+    await act(async () => permit({ getTracks: () => [track] }));
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it('při přechodu na pozadí pozastaví přehrávání bez automatického pokračování', async () => {
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    await click('Přehrát nahrávku');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await act(async () =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    );
+    expect(status()).toBe('Přehrávání je pozastavené.');
+    expect(node.stop).toHaveBeenCalledOnce();
+    hidden.mockReturnValue(false);
+    await act(async () =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    );
+    expect(node.start).toHaveBeenCalledOnce();
+    expect(status()).toBe('Přehrávání je pozastavené.');
   });
 
   it('uvolní pozdě získaný mikrofon po odpojení komponenty', async () => {

@@ -1,6 +1,6 @@
 # SINE Resonance
 
-Resonance je vizuální systém pro českou laboratoř zvuku. Student začíná pozorováním a může přejít k vlastnímu měření. Učitel se může při výkladu dostat přímo ke grafu nebo simulaci. Rozhraní má klid měřicího přístroje a nabízí dost prostoru pro popisky i na školním projektoru. Název SINE, nativní okno Electronu a lokální provoz jsou součástí identity.
+Resonance je vizuální systém pro českou laboratoř zvuku. Student začíná pozorováním a může přejít k vlastnímu měření. Učitel se může při výkladu dostat přímo ke grafu nebo simulaci. Rozhraní má klid měřicího přístroje a nabízí dost prostoru pro popisky i na školním projektoru. Název SINE, webové rozhraní a lokální zpracování signálů jsou součástí identity.
 
 ## Barvy a režimy
 
@@ -66,3 +66,7 @@ Výuka má stejný nárok na přímý vstup jako laboratoř. Na Přehledu proto 
 ## Části lekcí
 
 Výuková cesta používá tematické sekce, společnou osu pořadí a skutečný stav. Segmentovaná navigace používá tlačítka s nejméně 44 CSS px tam, kde to rozměry dovolují. V případě úzkého okna pokračují na dalším řádku. Zelená čára a ✓ značí dokončení, tyrkysový akcent a aria-current aktuální pozici. Název části se zobrazí v samostatném řádku pod segmenty při najetí nebo zaměření. Zachovej jedno krátké uvedení a dopřej experimentu větší šířku než textu. Jedna plocha obsahuje model s popiskem. Úkol stojí hned u skutečných ovladačů a nápověda se rozbaluje na vyžádání. Stav a chybu označuje text i sémantická barva. Kvíz používá nativní přepínače odpovědí a po potvrzení přesune zaměření na vysvětlení. Datové řady v časových a spektrálních grafech odlišuj popisem a stylem čáry. Uvolni grafům dostupnou šířku, zatímco vysvětlení zůstává v čtecím sloupci. Přehrávání a výukový mikrofon mají vlastní ovládání vedle příslušného grafu. Přehled experimentů obsahuje [dokumentace výuky](EDUCATION.md).
+
+## Web a instalace
+
+Manifest používá námořnické pozadí a vlastní sinusovou značku SINE v běžné i maskovatelné variantě. Instalace je volitelná a využívá ovládání prohlížeče. Přehled a Nastavení uvádějí skutečný stav přípravy offline režimu a čekající aktualizaci. Mobilní viewport dovoluje zoom a respektuje bezpečné okraje. Běžné sekce si zachovávají stávající rozvržení.

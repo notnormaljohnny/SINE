@@ -32,6 +32,7 @@ export async function playPcm(
   let source: AudioBufferSourceNode | undefined;
   let finish: (() => void) | undefined;
   let closed = false;
+  let rejectInterrupted: (() => void) | undefined;
 
   function disconnect(stop: boolean) {
     const node = source;
@@ -55,6 +56,9 @@ export async function playPcm(
     close();
   }
 
+  function onStateChange() {
+    if (!closed && context.state !== 'running') rejectInterrupted?.();
+  }
   signal.addEventListener('abort', onAbort, { once: true });
   try {
     await context.resume();
@@ -85,6 +89,8 @@ export async function playPcm(
     });
 
     await new Promise<void>((resolve, reject) => {
+      rejectInterrupted = () => reject(new Error('AudioContext byl přerušen.'));
+      context.addEventListener?.('statechange', onStateChange);
       let started = 0;
       let settings = readEqualizer?.();
       const supportedRate = context.sampleRate === pcm.sampleRate;
@@ -171,7 +177,8 @@ export async function playPcm(
     });
   } finally {
     signal.removeEventListener('abort', onAbort);
-    disconnect(false);
+    context.removeEventListener?.('statechange', onStateChange);
+    disconnect(true);
     close();
   }
 }

@@ -22,6 +22,9 @@ export function useAppearance() {
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'light' ? '#ffffff' : '#101c2c');
   }, [theme]);
 
   function chooseTheme(next: Theme) {

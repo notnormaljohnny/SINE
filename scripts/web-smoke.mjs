@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { chromium } from '@playwright/test';
+import { startWebServer } from './web-server.mjs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const profile = await mkdtemp(join(tmpdir(), 'sine-smoke-'));
-const executable = resolve(
-  'release',
-  `SINE-darwin-${process.arch}`,
-  'SINE.app/Contents/MacOS/SINE',
-);
+const server = await startWebServer();
+let launches = 0;
 const manifest = JSON.parse(await readFile('package.json', 'utf8'));
 
 async function waitFor(getValue, description) {
@@ -115,85 +112,18 @@ async function finishEqualizerDrag(evaluate, type, dx, dy) {
 }
 
 async function run(check) {
-  const portFile = join(profile, 'DevToolsActivePort');
-  await rm(portFile, { force: true });
-  const app = spawn(
-    executable,
-    [
-      `--user-data-dir=${profile}`,
-      '--remote-debugging-port=0',
-      // Keep Canvas and audio checks independent of test window visibility.
+  const context = await chromium.launchPersistentContext(profile, {
+    headless: true,
+    viewport: { width: 1100, height: 850 },
+    args: [
       '--disable-backgrounding-occluded-windows',
       '--disable-background-timer-throttling',
-      '--proxy-server=http://127.0.0.1:9',
-      '--proxy-bypass-list=<-loopback>',
     ],
-    {
-      stdio: ['ignore', 'ignore', 'inherit'],
-    },
-  );
-  const stopped = once(app, 'exit');
-  const deadline = setTimeout(
-    () => {
-      console.error('Časový limit smoke testu Electronu vypršel.');
-      socket?.close();
-      app.kill('SIGKILL');
-    },
-    process.env.SINE_COURSE_SCREENSHOTS_DIR ? 180_000 : 50_000,
-  );
-  let socket;
+  });
   try {
-    const port = await waitFor(async () => {
-      if (app.exitCode !== null || app.signalCode !== null)
-        throw new Error(
-          `SINE skončilo před načtením (${app.exitCode ?? app.signalCode}).`,
-        );
-      return (await readFile(portFile, 'utf8').catch(() => '')).split('\n')[0];
-    }, 'SINE neotevřelo lokální kanál pro smoke test.');
-
-    const target = await waitFor(async () => {
-      const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
-        signal: AbortSignal.timeout(3000),
-      });
-      const tabs = await response.json();
-      return tabs.find(
-        (tab) => tab.type === 'page' && tab.url.startsWith('app://sine/'),
-      );
-    }, 'SINE nenačetlo lokální stránku.');
-    socket = new WebSocket(target.webSocketDebuggerUrl);
-    await Promise.race([
-      once(socket, 'open'),
-      delay(5000, undefined, { ref: false }).then(() => {
-        throw new Error('Kanál smoke testu se nepřipojil.');
-      }),
-    ]);
-
-    let nextId = 0;
-    async function send(method, params = {}) {
-      const id = ++nextId;
-      return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          socket.removeEventListener('message', receive);
-          const detail = params.expression?.trim().slice(0, 120);
-          reject(
-            new Error(
-              `Electron neodpověděl na ${method}${detail ? ` (${detail})` : ''}.`,
-            ),
-          );
-        }, 8000);
-        function receive(event) {
-          const message = JSON.parse(event.data);
-          if (message.id !== id) return;
-          socket.removeEventListener('message', receive);
-          clearTimeout(timeout);
-          if (message.error) reject(new Error(message.error.message));
-          else resolve(message.result);
-        }
-        socket.addEventListener('message', receive);
-        socket.send(JSON.stringify({ id, method, params }));
-      });
-    }
-
+    const page = context.pages()[0];
+    const cdp = await context.newCDPSession(page);
+    const send = (method, params = {}) => cdp.send(method, params);
     async function evaluate(expression) {
       const { result, exceptionDetails } = await send('Runtime.evaluate', {
         expression,
@@ -205,14 +135,16 @@ async function run(check) {
         throw new Error(result.description ?? exceptionDetails.text);
       return result.value;
     }
-
-    await waitFor(
-      () =>
-        evaluate(
-          `document.querySelector('.brand span')?.textContent === 'SINE'`,
-        ),
-      'SINE se nenačetlo bez dostupného proxy.',
-    );
+    // First launch prepares the cache online. All following launches start offline.
+    if (launches++) await context.setOffline(true);
+    await page.goto(server.url);
+    await page.locator('[data-offline=ready]').waitFor({ timeout: 20000 });
+    if (launches === 1) {
+      server.setOnline(false);
+      await context.setOffline(true);
+      await page.reload();
+      await page.locator('[data-offline=ready]').waitFor({ timeout: 20000 });
+    }
     await send('Network.overrideNetworkState', {
       offline: true,
       latency: 0,
@@ -230,22 +162,13 @@ async function run(check) {
       await evaluate("document.querySelector('.version')?.textContent"),
       `Vývojová verze ${manifest.version}`,
     );
-    assert.equal(
-      await evaluate("window.open('https://example.invalid/') === null"),
-      true,
+    assert.equal(await evaluate('location.href'), server.url);
+    console.log(
+      'Ověřen produkční /SINE/ bez sítě z trvalého profilu Chromium.',
     );
-    console.log('Ověřen app://sine bez sítě, začíná kontrola záznamu.');
     await check(evaluate, send);
-    socket.send(JSON.stringify({ id: ++nextId, method: 'Browser.close' }));
-    await Promise.race([stopped, delay(3000, undefined, { ref: false })]);
   } finally {
-    clearTimeout(deadline);
-    socket?.close();
-    await Promise.race([stopped, delay(2000, undefined, { ref: false })]);
-    if (app.exitCode === null && app.signalCode === null) app.kill();
-    await Promise.race([stopped, delay(3000, undefined, { ref: false })]);
-    if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
-    await stopped;
+    await context.close();
   }
 }
 
@@ -2077,5 +2000,6 @@ try {
     'SINE funguje bez sítě: lekce, kvízy, obnova a reset pokroku, fyzikální simulace, výukové předvolby, AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
   );
 } finally {
+  await server.close();
   await rm(profile, { recursive: true, force: true });
 }

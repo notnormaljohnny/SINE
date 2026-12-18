@@ -20,6 +20,8 @@ import { startSteps } from './features/education/course/stepProgress';
 import Navigation, { type Section } from './shell/Navigation';
 import Overview, { tools, type Tool } from './shell/Overview';
 import Settings from './shell/Settings';
+import OfflineStatus from './web/OfflineStatus';
+import { useOfflineStatus } from './web/useOfflineStatus';
 import { ThemeContext, useAppearance } from './shell/theme';
 
 export default function App({
@@ -30,6 +32,7 @@ export default function App({
   const recorder = useRecorder(storage);
   const preview = usePreviewPlayback();
   const appearance = useAppearance();
+  const offline = useOfflineStatus();
   const learning = useLearningProgress();
   const [section, setSection] = useState<Section>('overview');
   const [selected, setSelected] = useState<Tool>('physics');
@@ -159,6 +162,9 @@ export default function App({
               />
             )}
             {section === 'settings' && <Settings {...appearance} />}
+            {(section === 'overview' || section === 'settings') && (
+              <OfflineStatus {...offline} />
+            )}
             {openedLearning && (
               <div hidden={!inLearning}>
                 <LearningModule
