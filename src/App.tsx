@@ -51,6 +51,14 @@ export default function App({
   const { progress } = learning;
   const completed = progressCount(progress);
   const last = lessons.find(({ id }) => id === progress.lastLesson);
+  const lastSteps = last && curriculum[last.id];
+  const lastPart = lastSteps?.findIndex(
+    ({ id }) => id === (last && progress.lessons[last.id]?.steps?.current),
+  );
+  const lastPosition =
+    lastSteps && lastPart !== undefined && lastPart >= 0
+      ? `Část ${lastPart + 1} z ${lastSteps.length} · ${lastSteps[lastPart].title}`
+      : undefined;
   const ongoing =
     last && isLessonInProgress(progress.lessons[last.id])
       ? last
@@ -136,6 +144,7 @@ export default function App({
                 completed={completed}
                 total={lessons.length}
                 last={last?.title}
+                lastPosition={lastPosition}
                 next={next?.id}
                 resuming={Boolean(ongoing)}
                 onLearn={(id) => {

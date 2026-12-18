@@ -43,7 +43,7 @@ function click(label: string) {
 }
 
 async function reachQuiz() {
-  for (let step = 1; step < 8; step++) await click('Pokračovat →');
+  for (let step = 1; step < 8; step++) await click('Další část →');
 }
 
 function option(id: string) {
@@ -95,8 +95,11 @@ it('otevře všech osm lekcí a jejich experimenty bez spuštění zvuku nebo mi
   expect(container.querySelectorAll('.course-path > section')).toHaveLength(3);
   for (const lesson of lessons) {
     await click(lesson.title);
+    expect(container.querySelectorAll('.course-position button')).toHaveLength(
+      curriculum[lesson.id].length,
+    );
     for (const [index, step] of curriculum[lesson.id].entries()) {
-      if (index) await click('Pokračovat →');
+      if (index) await click('Další část →');
       expect(container.querySelector('#course-step-title')?.textContent).toBe(
         step.title,
       );
@@ -106,7 +109,7 @@ it('otevře všech osm lekcí a jejich experimenty bez spuštění zvuku nebo mi
       expect(container.querySelector('.education-return')).toBeNull();
       expect(
         container.querySelector(
-          '.course-position [data-completed=true][aria-current=step]',
+          '.course-position [data-completed=true] > [aria-current=step]',
         ),
       ).toBeNull();
     }
@@ -125,10 +128,9 @@ it('obnoví výběr i rozpracovanou otázku, vysvětlí chybu a zachová nejlep�
   expect(button('Potvrdit odpověď').disabled).toBe(true);
   await act(async () => option('b').click());
   await click('Zpět k výkladu');
-  await click('Předchozí krok');
+  await click('Předchozí část');
   expect(container.querySelector('.wave-demo canvas')).not.toBeNull();
-  await click('Pokračovat →');
-  await click('Pokračovat v kvízu');
+  await click('Další část →');
   expect(option('b').checked).toBe(true);
   await click('Potvrdit odpověď');
   expect(option('a').matches(':disabled')).toBe(true);
@@ -138,7 +140,7 @@ it('obnoví výběr i rozpracovanou otázku, vysvětlí chybu a zachová nejlep�
   await act(async () => root.unmount());
   await render();
   await click('Výuka');
-  await click(`Pokračovat · ${lessons[0].title}`);
+  await click(`Pokračovat v lekci · ${lessons[0].title}`);
   expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
     'Otázka 2 z 4',
   );
@@ -155,7 +157,7 @@ it('obnoví výběr i rozpracovanou otázku, vysvětlí chybu a zachová nejlep�
   await click('Zopakovat kvíz');
   await click('Zpět na výukovou cestu');
   expect(container.querySelector('progress')?.value).toBe(1);
-  await click(`Pokračovat · ${lessons[0].title}`);
+  await click(`Pokračovat v lekci · ${lessons[0].title}`);
   for (const [index, id] of ['a', 'b', 'a', 'a'].entries()) {
     await act(async () => option(id).click());
     await click('Potvrdit odpověď');
@@ -220,7 +222,7 @@ it('při nedostupném úložišti umožní práci v paměti', async () => {
     container.querySelector('.education-module [role=alert]')?.textContent,
   ).toContain('nepodařilo vymazat');
   await click('Zrušit reset');
-  await click(`Pokračovat · ${lessons[0].title}`);
+  await click(`Pokračovat v lekci · ${lessons[0].title}`);
   expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
     'Otázka 2 z 4',
   );
@@ -229,7 +231,7 @@ it('při nedostupném úložišti umožní práci v paměti', async () => {
 it('ukáže řešený příklad ekvalizace i bez nahrávky a zachová pokus i kvíz', async () => {
   await click('Výuka');
   await click('Jak můžeme změnit zvuk?');
-  await click('Pokračovat →');
+  await click('Další část →');
   expect(container.querySelector('.course-intro')?.textContent).toContain(
     '−6 dB asi 0,501',
   );
@@ -247,7 +249,7 @@ it('ukáže řešený příklad ekvalizace i bez nahrávky a zachová pokus i kv
     container.querySelector('.course-task [role=status]')?.textContent,
   ).toMatch(/Úkol splněn/);
   for (let i = 2; i < curriculum['sound-equalization'].length; i++)
-    await click('Pokračovat →');
+    await click('Další část →');
   await click('Spustit kvíz');
   expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
     'Otázka 1 z 4',
@@ -462,10 +464,10 @@ it('obnoví skutečný krok z Přehledu a izoluje animaci i nastavení laborato�
   await setRange('#physics input[type=number]', '400');
   await click('Výuka');
   await click(lessons[0].title);
-  await click('Pokračovat →');
+  await click('Další část →');
   await click('Spustit pohyb');
   cancel.mockClear();
-  await click('Pokračovat →');
+  await click('Další část →');
   expect(cancel).toHaveBeenCalled();
   expect(container.querySelector('#course-step-title')?.textContent).toBe(
     'Rovnovážná poloha a výchylka',
@@ -480,7 +482,7 @@ it('obnoví skutečný krok z Přehledu a izoluje animaci i nastavení laborato�
     container.querySelector('.course-task [role=status]')?.textContent,
   ).toContain('Úkol splněn');
   expect(container.querySelector('.course-position p')?.textContent).toContain(
-    'Dokončeno 3 z 8',
+    'Dokončené části 3 z 8',
   );
   await click('Nastavení');
   await chooseAppearance('light');
@@ -554,12 +556,150 @@ it('pokračuje ve starším kvízu bez připsání nových kroků a po chybě z�
   );
   expect(option('a').checked).toBe(true);
   expect(container.querySelector('.course-position p')?.textContent).toContain(
-    'Dokončeno 0 z 8',
+    'Dokončené části 0 z 8',
   );
   await click('Potvrdit odpověď');
   await click('Další otázka');
   expect(stored.get(PROGRESS_KEY)).toBe(historical);
   expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
     'Otázka 3 z 4',
+  );
+});
+
+function sectionButton(position: number) {
+  return container.querySelectorAll<HTMLButtonElement>(
+    '.course-position li button',
+  )[position - 1];
+}
+
+function selectSection(position: number) {
+  return act(async () => sectionButton(position).click());
+}
+
+function currentProgress() {
+  return JSON.parse(stored.get(PROGRESS_KEY)!).lessons['what-is-sound'];
+}
+
+it('přepíná libovolné části bez falešného pokroku a obnoví poslední pozici z Přehledu', async () => {
+  await click('Výuka');
+  await click(lessons[0].title);
+  const buttons = Array.from(
+    container.querySelectorAll('.course-position button'),
+  );
+  expect(buttons).toHaveLength(8);
+  expect(buttons.map((item) => item.getAttribute('aria-label'))).toEqual(
+    curriculum['what-is-sound'].map(
+      (step, index) => `${index + 1}. ${step.title}, nedokončeno`,
+    ),
+  );
+  expect(sectionButton(1).getAttribute('aria-current')).toBe('step');
+  await selectSection(5);
+  expect(sectionButton(5).getAttribute('aria-current')).toBe('step');
+  expect(document.activeElement?.id).toBe('course-step-title');
+  await selectSection(2);
+  expect(currentProgress().steps.current).toBe(
+    curriculum['what-is-sound'][1].id,
+  );
+  expect(currentProgress().steps.completed).toEqual([]);
+  expect(currentProgress().steps.solved).toEqual([]);
+  await act(async () => root.unmount());
+  await render();
+  expect(container.querySelector('.overview-last')?.textContent).toContain(
+    'Část 2 z 8 · Co je kmitání?',
+  );
+  await click('Pokračovat v lekci →');
+  expect(sectionButton(2).getAttribute('aria-current')).toBe('step');
+  expect(container.querySelector('#course-step-title')?.textContent).toBe(
+    'Co je kmitání?',
+  );
+});
+
+it('kliknutí na aktivní část ponechá experiment a animaci, návrat zachová dokončení úkolu', async () => {
+  const cancel = vi.fn();
+  vi.stubGlobal('cancelAnimationFrame', cancel);
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  await click('Výuka');
+  await click(lessons[0].title);
+  await click('Další část →');
+  await click('Spustit pohyb');
+  cancel.mockClear();
+  const saved = stored.get(PROGRESS_KEY);
+  await selectSection(2);
+  expect(button('Pozastavit pohyb')).toBeTruthy();
+  expect(cancel).not.toHaveBeenCalled();
+  expect(stored.get(PROGRESS_KEY)).toBe(saved);
+  await selectSection(3);
+  expect(cancel).toHaveBeenCalled();
+  await setRange('.interactive-lesson input[type=range]', '25');
+  await click('Ověřit výsledek');
+  expect(currentProgress().steps.completed).toEqual(['source', 'displacement']);
+  expect(currentProgress().steps.solved).toEqual(['displacement']);
+  await selectSection(1);
+  expect(sectionButton(1).getAttribute('aria-label')).toContain(', dokončeno');
+  await selectSection(3);
+  expect(sectionButton(3).getAttribute('aria-current')).toBe('step');
+  expect(sectionButton(3).getAttribute('aria-label')).toContain(', dokončeno');
+  expect(container.querySelector('.course-solved')?.textContent).toContain(
+    'Úkol už máš splněný',
+  );
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(AudioContext).not.toHaveBeenCalled();
+});
+
+it('přímý přechod na kvíz zachová výsledek i rozehranou odpověď a nedokončí přeskočené části', async () => {
+  await click('Výuka');
+  await click(lessons[0].title);
+  await selectSection(8);
+  expect(currentProgress().steps.completed).toEqual([]);
+  expect(currentProgress().lastScore).toBeUndefined();
+  await click('Spustit kvíz');
+  await act(async () => option('b').click());
+  await click('Potvrdit odpověď');
+  await click('Další otázka');
+  await act(async () => option('a').click());
+  await selectSection(2);
+  await selectSection(8);
+  expect(container.querySelector('#education-quiz-title')?.textContent).toBe(
+    'Otázka 2 z 4',
+  );
+  expect(option('a').checked).toBe(true);
+  for (let index = 1; index < 4; index++) {
+    await act(async () => option('a').click());
+    await click('Potvrdit odpověď');
+    await click(index === 3 ? 'Zobrazit výsledek' : 'Další otázka');
+  }
+  const result = currentProgress();
+  expect(result.steps.completed).toEqual(['review']);
+  expect(result.lastScore).toBeDefined();
+  await selectSection(4);
+  await selectSection(8);
+  expect(currentProgress().lastScore).toBe(result.lastScore);
+  expect(currentProgress().bestScore).toBe(result.bestScore);
+  expect(currentProgress().steps.completed).toEqual(['review']);
+});
+
+it('ponechá předpověď, splněný úkol i nedokončené části po návratu segmentem', async () => {
+  await click('Výuka');
+  await click(lessons[0].title);
+  await selectSection(7);
+  const prediction = () =>
+    container.querySelector<HTMLInputElement>('.course-choices input')!;
+  await act(async () => prediction().click());
+  await act(async () => {
+    const field = container.querySelector<HTMLSelectElement>(
+      '.course-medium select',
+    )!;
+    field.value = 'vacuum';
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click('Ověřit výsledek');
+  expect(currentProgress().steps.prediction).toBe('source-only');
+  expect(currentProgress().steps.solved).toEqual(['vacuum']);
+  await selectSection(4);
+  await selectSection(7);
+  expect(prediction().checked).toBe(true);
+  expect(currentProgress().steps.completed).toEqual(['vacuum']);
+  expect(container.querySelector('.course-solved')?.textContent).toContain(
+    'Úkol už máš splněný',
   );
 });

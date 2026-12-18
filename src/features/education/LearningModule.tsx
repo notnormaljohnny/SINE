@@ -89,7 +89,7 @@ export default function LearningModule({
           {resume && (
             <p>
               <button type="button" onClick={() => open(resume.id)}>
-                Pokračovat · {resume.title}
+                Pokračovat v lekci · {resume.title}
               </button>
             </p>
           )}

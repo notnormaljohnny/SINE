@@ -98,9 +98,9 @@ Graf používá matematický součet bez úpravy pro poslech. PCM vychází ze s
 
 ### Lekce, kvízy a místní pokrok
 
-`lessonCatalog.ts` obsahuje české názvy, výukové cíle, otázky a stabilní identifikátory. `course/curriculum.ts` propojuje kroky s ovladači, úkoly a původními kvízy. Výuka používá společné fyzikální výpočty, DSP a audio API s odděleným stavem ovladačů. Výukový rekordér předává audio enginu úložiště v paměti a při změně kroku dočasné PCM uvolní. Nahrávání i poslech vyžadují vlastní uživatelskou akci. Laboratorní simulace se při otevření Výuky pozastaví.
+`lessonCatalog.ts` obsahuje české názvy, výukové cíle, otázky a stabilní identifikátory. `course/curriculum.ts` propojuje části s ovladači, úkoly a původními kvízy. Výuka používá společné fyzikální výpočty, DSP a audio API s odděleným stavem ovladačů. Výukový rekordér předává audio enginu úložiště v paměti a při změně části dočasné PCM uvolní. Nahrávání i poslech vyžadují vlastní uživatelskou akci. Laboratorní simulace se při otevření Výuky pozastaví.
 
-`LessonQuiz.tsx` potvrzuje jednu odpověď najednou a vysvětluje výsledek. `learningProgress.ts` ukládá jen stav lekcí pod verzovaným klíčem `sine.education.progress.v1` v localStorage. Stav nahrávky nadále patří do IndexedDB. Při nepřístupném úložišti zůstává pokrok dostupný v paměti běžící aplikace. Podrobnosti a ověřené odborné zdroje uvádí [dokumentace výuky](EDUCATION.md).
+`LessonQuiz.tsx` potvrzuje jednu odpověď najednou a vysvětluje výsledek. `learningProgress.ts` ukládá jen stav lekcí pod verzovaným klíčem `sine.education.progress.v1` v localStorage. Volba segmentu a postupná navigace sdílejí změnu aktuální pozice. Pouhý přechod segmentem nezaznamenává dokončení části. Rozpracovaný kvíz má samostatný stav a při návratu se obnoví. Stav nahrávky nadále patří do IndexedDB. Při nepřístupném úložišti zůstává pokrok dostupný v paměti běžící aplikace. Podrobnosti a ověřené odborné zdroje uvádí [dokumentace výuky](EDUCATION.md).
 
 ## Aplikační shell v 0.9.0
 

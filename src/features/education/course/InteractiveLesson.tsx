@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { startAttempt, type LessonProgress } from '../learningProgress';
 import type { Lesson } from '../lessonCatalog';
 import LessonQuiz from '../LessonQuiz';
@@ -40,6 +40,9 @@ export default function InteractiveLesson({
   };
   const [resetRevision, resetDemo] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [hoveredPart, setHoveredPart] = useState<number>();
+  const [focusedPart, setFocusedPart] = useState<number>();
+  const describedPart = hoveredPart ?? focusedPart;
   const quizOpen =
     content.kind === 'quiz' &&
     path.quizOpen &&
@@ -53,12 +56,16 @@ export default function InteractiveLesson({
     onChange({ ...entry, steps });
   }
 
-  function go(direction: -1 | 1) {
-    const step = steps[index + direction];
-    if (!step) return;
+  function navigate(position: number, completeCurrent = false) {
+    const step = steps[position];
+    if (!step || step.id === id) return;
     const progress =
-      direction === 1 && !practicalTask ? markStep(path, id) : path;
-    update({ ...progress, current: step.id, quizOpen: false });
+      completeCurrent && !practicalTask ? markStep(path, id) : path;
+    update({
+      ...progress,
+      current: step.id,
+      quizOpen: step.content.kind === 'quiz' && Boolean(entry.attempt),
+    });
   }
 
   return (
@@ -71,32 +78,42 @@ export default function InteractiveLesson({
         )}
         <h2 id="education-lesson-title">{lesson.title}</h2>
       </header>
-      <div className="course-position">
+      <nav className="course-position" aria-label="Části lekce">
         <p>
-          Krok {index + 1} z {steps.length}{' '}
+          Část {index + 1} z {steps.length}{' '}
           <span>
-            · Dokončeno {path.completed.length} z {steps.length}
+            · Dokončené části {path.completed.length} z {steps.length}
           </span>
         </p>
-        <ol
-          aria-label="Pozice v lekci"
-          style={{ '--step-count': steps.length } as CSSProperties}
-        >
-          {steps.map((step, position) => (
-            <li
-              key={step.id}
-              aria-current={step.id === id ? 'step' : undefined}
-              data-completed={path.completed.includes(step.id)}
-              aria-label={`${position + 1}. ${step.title}${path.completed.includes(step.id) ? ', dokončeno' : ''}`}
-            >
-              {position + 1}
-              {path.completed.includes(step.id) && (
-                <span aria-hidden="true"> ✓</span>
-              )}
-            </li>
-          ))}
+        <ol>
+          {steps.map((step, position) => {
+            const completed = path.completed.includes(step.id);
+            return (
+              <li key={step.id} data-completed={completed}>
+                <button
+                  type="button"
+                  aria-current={step.id === id ? 'step' : undefined}
+                  aria-label={`${position + 1}. ${step.title}, ${completed ? 'dokončeno' : 'nedokončeno'}`}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType !== 'touch') setHoveredPart(position);
+                  }}
+                  onPointerLeave={() => setHoveredPart(undefined)}
+                  onFocus={() => setFocusedPart(position)}
+                  onBlur={() => setFocusedPart(undefined)}
+                  onClick={() => navigate(position)}
+                >
+                  {position + 1}
+                  {completed && <span aria-hidden="true"> ✓</span>}
+                </button>
+              </li>
+            );
+          })}
         </ol>
-      </div>
+        <div className="course-position-name" aria-hidden="true">
+          {describedPart !== undefined &&
+            `${describedPart + 1}. ${steps[describedPart].title}`}
+        </div>
+      </nav>
       <section aria-labelledby="course-step-title">
         <h3 id="course-step-title" ref={heading} tabIndex={-1}>
           {title}
@@ -204,17 +221,17 @@ export default function InteractiveLesson({
       </section>
       <footer className="course-footer">
         {index > 0 && (
-          <button type="button" onClick={() => go(-1)}>
-            Předchozí krok
+          <button type="button" onClick={() => navigate(index - 1)}>
+            Předchozí část
           </button>
         )}
         {index < steps.length - 1 && (
           <button
             className="primary-action"
             type="button"
-            onClick={() => go(1)}
+            onClick={() => navigate(index + 1, true)}
           >
-            Pokračovat <span aria-hidden="true">→</span>
+            Další část <span aria-hidden="true">→</span>
           </button>
         )}
         {quizOpen && !entry.attempt && (

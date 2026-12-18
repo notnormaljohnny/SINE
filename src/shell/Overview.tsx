@@ -30,6 +30,7 @@ export default function Overview({
   completed,
   total,
   last,
+  lastPosition,
   next,
   resuming,
   onLearn,
@@ -38,13 +39,14 @@ export default function Overview({
   completed: number;
   total: number;
   last?: string;
+  lastPosition?: string;
   next?: LessonId;
   resuming: boolean;
   onLearn: (lesson?: LessonId) => void;
   onTool: (tool: Tool) => void;
 }) {
   const action = resuming
-    ? 'Pokračovat ve výuce'
+    ? 'Pokračovat v lekci'
     : completed === total
       ? 'Zopakovat lekce'
       : last
@@ -75,6 +77,12 @@ export default function Overview({
           {last && (
             <p className="overview-last">
               Naposledy otevřeno <strong>{last}</strong>
+              {lastPosition && (
+                <>
+                  <br />
+                  {lastPosition}
+                </>
+              )}
             </p>
           )}
           <button
