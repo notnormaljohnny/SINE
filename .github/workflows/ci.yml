@@ -40,6 +40,21 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Prepare virtual audio output for headless browsers
+        run: |
+          if ! command -v pulseaudio >/dev/null || ! command -v pactl >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y pulseaudio pulseaudio-utils
+          fi
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/sine-audio-runtime"
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=sine rate=48000 channels=2
+          pactl set-default-sink sine
+          pactl set-default-source sine.monitor
+          pactl info
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
       - run: npm run build
       - run: npm run test:smoke
       - run: npm run test:browsers
