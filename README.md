@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Otevři místní adresu, kterou vypíše Vite. Pro produkční sestavení použij `npm run build`. Vite uloží výstup do `dist/`.
+Otevři místní adresu, kterou vypíše Vite. Pro produkční sestavení použij `npm run build`. Vite uloží výstup do `dist/`. Lokální produkční server spustíš příkazem `npm run preview`. Ověření offline režimu prováděj z produkčního sestavení.
 
 ## Kontroly
 
@@ -23,11 +23,19 @@ Otevři místní adresu, kterou vypíše Vite. Pro produkční sestavení použi
 | `npm test`                     | Jednorázové spuštění testů Vitest         |
 | `npm audit --audit-level=high` | Kontrola známých zranitelností závislostí |
 
-GitHub Actions spouští kontroly při pull requestu a při pushi do větve `main`.
+GitHub Actions spouští kontroly při pull requestu a při pushi do větve `main`. Pro webové integrační testy nainstaluj prohlížečové enginy:
+
+```sh
+npx playwright install chromium firefox webkit
+npm run build
+npm run test:artifact
+npm run test:smoke
+npm run test:browsers
+```
 
 ## Stav vývoje
 
-Verze 0.8.0 se otevírá v záložce **Fyzika zvuku**. Simulace propojuje pohyb zdroje a částic s prostorovým grafem a časovým grafem virtuální sondy. Ukazuje podélnou harmonickou vlnu ve vzduchu, vodě a oceli a kmitající zdroj ve vakuu. Používá zpomalený čas, zvětšené výchylky a relativní tlak či kompresi. Rychlosti jsou orientační. Každé prostředí je homogenní. SINE-008A byla ručně vyzkoušena. SINE-008B přidává výukové předvolby a kontextové vysvětlivky. V části **Výuka** najdeš osm lekcí s pokusy ve stávajících nástrojích a se čtyřmi otázkami na lekci. Pokrok zůstává v místním profilu a lze jej potvrzeným resetem vymazat nezávisle na nahrávce. Scénář ručního ověření a odborné zdroje uvádí [dokumentace výuky](docs/EDUCATION.md).
+Verze 0.9.0 se otevírá na **Přehledu** se stavem výuky a přímým vstupem do nástrojů. V **Nastavení** lze změnit výchozí tmavý režim na světlý. Volba zůstává uložená místně. V sekci **Laboratoř** najdeš všechny čtyři nástroje. Simulace **Fyzika zvuku** propojuje pohyb zdroje a částic s prostorovým grafem a časovým grafem virtuální sondy. Ukazuje podélnou harmonickou vlnu ve vzduchu, vodě a oceli a kmitající zdroj ve vakuu. Používá zpomalený čas, zvětšené výchylky a relativní tlak či kompresi. Rychlosti jsou orientační. Každé prostředí je homogenní. SINE-008A byla ručně vyzkoušena. SINE-008B přidává výukové předvolby a kontextové vysvětlivky. V části **Výuka** najdeš osm lekcí rozdělených na 51 částí, s přímou navigací i pokusy přímo ve Výuce a se čtyřmi otázkami na lekci. Všechny pokusy lze absolvovat offline a ke každému měření s mikrofonem je k dispozici místní syntetický signál. Pokrok zůstává v místním profilu a lze jej potvrzeným resetem vymazat nezávisle na nahrávce. Scénář ručního ověření a odborné zdroje uvádí [dokumentace výuky](docs/EDUCATION.md).
 
 **Nahrávání a spektrum** nabízí nahrávání z mikrofonu, živý náhled, přehrávání a údaje o dekódovaném signálu. Monofonní nahrávka má nejvýše deset sekund a ukládá se místně v prohlížeči.
 
@@ -39,39 +47,30 @@ Ve **Fourierově rozkladu nahrávky** zvol 10, 50 nebo 100 ms. Kliknutím do ča
 
 **Výukové předvolby ve Skládání vln** nastaví čistý tón, konstruktivní a destruktivní interferenci, rázy, harmonické složky nebo aproximaci obdélníkové vlny. Po úpravě složky zůstane nastavení označené jako vlastní. Krátký pohled ukazuje jednotlivé kmity. Dlouhý pohled ukazuje jednu sekundu a u dvou blízkých tónů obálku součtu. Poslech spustíš samostatným tlačítkem. Rozbalovací vysvětlivky u nástrojů popisují význam grafů a navrhují, co vyzkoušet.
 
-Rozhraní má bílé pozadí, systémové ovládací prvky a jednoduché grafy. Funkční barvy rozlišují složky, spektra, výběr úseku a polohu kurzoru.
+Rozhraní používá systémové ovládací prvky a společné palety pro text, grafy a stavy. Pravidla pro další vývoj uvádí [SINE Resonance](docs/DESIGN.md).
 
 **Grafický ekvalizér** je součástí spektra rekordéru. Všechny tři body nastavují frekvenci a zesílení. Basy (20–12 000 Hz) a výšky (100–20 000 Hz) používají policové filtry a středy (100–8 000 Hz) používají špičkový filtr. Rozsah všech tří pásem je −48 až +12 dB. Horní meze respektují vzorkovací frekvenci. Body lze táhnout nebo upravit klávesnicí a číselnými poli. Zvukové předvolby najdeš přímo nad grafem hotové nahrávky. Pod vodou, Vysílačka a Telefon slouží jako výukové ilustrace. Původní zvuk vypne všechny filtry a ruční změna se označí jako Vlastní. Na levé ose v dBFS lze zobrazit původní nebo upravené spektrum. Charakteristiku filtrů na pravé ose v dB lze skrýt samostatně. Při poslechu lze filtry měnit nebo vypnout bez změny pozice. Fourierův rozklad i úložiště dál používají původní PCM.
 
 SINE ukládá poslední mono nahrávku do IndexedDB pro tentýž prohlížeč a adresu aplikace. Nová nahrávka nahradí předchozí. **Smazat nahrávku** vyčistí paměť aplikace i její uloženou nahrávku. Soukromý režim, nastavení prohlížeče nebo vymazání jeho dat mohou ovlivnit dostupnost úložiště.
 
-Desktopová aplikace spouští všechny potřebné soubory včetně AudioWorkletu z místního balíku. Webová verze může běžet i z lokálního serveru.
+## Produkční web a offline režim
 
-## Desktop pro macOS
+```sh
+npm run build
+npm run preview
+```
 
-V již vytvořeném balíku otevři v Finderu **SINE.app**. Z obrazu **SINE.dmg** přesuň aplikaci do složky Aplikace. Pro běžný provoz stačí aplikace samotná. Node.js, prohlížeč a internet jsou potřeba jen podle zvoleného postupu vývoje nebo stažení balíčku.
+Otevři **http://127.0.0.1:4173/SINE/**. Pro ostrý provoz je připraveno ruční nasazení z hlavní větve na GitHub Pages na předpokládané adrese `https://notnormaljohnny.github.io/SINE/`. Adresa bude veřejně dostupná až po schválení a skutečném nasazení. Aplikaci můžeš použít v běžném prohlížeči a případně ji nainstalovat jeho vlastní funkcí PWA.
 
-Příkazy pro sestavení na Macu s Node.js 24 a npm 11:
+Při prvním online načtení se připraví offline režim. Po zobrazení stavu **Offline režim je připraven** můžeš stránku zavřít a znovu otevřít bez sítě. Nová verze začne platit po zavření všech karet SINE. Mikrofon vyžaduje HTTPS nebo důvěryhodný místní kontext. Odmítnutí oprávnění ponechá dostupné syntetické výukové ukázky.
 
-| Příkaz                   | Výsledek                                                  |
-| ------------------------ | --------------------------------------------------------- |
-| `npm ci`                 | Instalace vývojových závislostí                           |
-| `npm run desktop:dev`    | Electron s lokálním Vite a odděleným vývojovým profilem   |
-| `npm run build`          | Produkční webové soubory v `dist/`                        |
-| `npm run desktop:build`  | `release/SINE-darwin-<arch>/SINE.app`                     |
-| `npm run desktop:dmg`    | Aplikace a obraz `release/SINE-0.8.0-macos-<arch>.dmg`    |
-| `npm run desktop:verify` | Kontrola podpisu, údajů aplikace a licencí v balíku       |
-| `npm run desktop:smoke`  | Ověření zabalené aplikace bez sítě se syntetickým vstupem |
+Výukový pokrok, motiv a laboratorní nahrávka jsou uloženy v daném profilu prohlížeče a originu. Vymazání dat webu, soukromý režim nebo omezená kapacita mohou data ovlivnit. Starší desktopová data na originu `app://sine` zůstávají v původním profilu. Automatický přenos do prohlížeče v této etapě není součástí migrace.
 
-První sestavení stáhne Electron z jeho oficiální distribuce. Sestavení obsahuje připnuté zdroje FFmpegu a licenční oznámení. Desktopové DMG je zatím jen pro místní testování a CI jej nezveřejňuje. Podrobnosti k ověření binárky, zdrojům a zbývající kontrole sestavení i náhrady knihovny jsou v [oznámení FFmpeg](licenses/FFMPEG_SOURCE_NOTICE.txt). Balík je testovací, podepsaný ad hoc bez placeného certifikátu a bez notarizace. Gatekeeper může staženou kopii na jiném Macu zablokovat. Případné omezení řeš běžným postupem macOS nebo použij vlastní lokální sestavení.
-
-Při první akci **Spustit nahrávání** může macOS zobrazit žádost o mikrofon. Po odmítnutí lze oprávnění změnit v **Nastavení systému → Soukromí a zabezpečení → Mikrofon** a SINE znovu spustit. Ruční kontrola zahrnuje povolení i odmítnutí na zabalené aplikaci a pořízení záznamu přes skutečný mikrofon.
-
-Nahrávka je v IndexedDB profilu SINE na originu `app://sine`. Profil vývojového Electronu a profil webového prohlížeče mají vlastní data.
+Další informace k PWA, bezpečnosti, testům a schválenému nasazení uvádí [webová dokumentace](docs/WEB.md).
 
 ## Ruční ověření fyziky zvuku
 
-1. Otevři zabalenou aplikaci bez sítě. Ve **Fyzice zvuku** pozoruj hnědé částice a jejich rysky. Částice se pohybují vodorovně, zhuštění se posouvá doprava.
+1. Otevři produkční web po přípravě offline režimu a vypnutí sítě. Ve **Fyzice zvuku** pozoruj hnědé částice a jejich rysky. Částice se pohybují vodorovně, zhuštění se posouvá doprava.
 2. Pozastav animaci, měň fázi a pohni sondou. Zelené tečky v obou grafech mají stejnou relativní výšku. Nastav amplitudu na 0 % a sleduj vodorovnou nulovou křivku.
 3. Ve vzduchu nastav 200, 259, 260, 261, 400 a 500 Hz. Počet teček má při stejné velikosti okna zůstat stálý a hlavní graf má ukazovat tři vlnové délky. Přepni na vodu a ocel. Frekvence a perioda zůstanou stejné. Ve vakuu se zobrazí jen zdroj.
 4. V porovnání vlnových délek zkus 100, 200 a 400 Hz. Aktuální vlna má být dvojnásobně dlouhá, stejně dlouhá a poloviční vůči referenci 200 Hz ve stejném prostředí.
@@ -107,7 +106,7 @@ V Safari na macOS může během nahrávání nežádoucím způsobem kolísat hl
 | Umístění                         | Odpovědnost                                                            |
 | -------------------------------- | ---------------------------------------------------------------------- |
 | `src/components/`, `src/styles/` | Komponenty a styly rozhraní                                            |
-| `src/features/`                  | Budoucí výukové a experimentální moduly                                |
+| `src/features/`                  | Výukové lekce a laboratorní nástroje                                   |
 | `src/audio/`, `src/dsp/`         | Budoucí práce se zvukem a výpočty signálů                              |
 | `src/workers/`, `src/utils/`     | Budoucí práce na pozadí a sdílené pomocné funkce                       |
 | `public/`                        | Statické soubory                                                       |
@@ -121,4 +120,4 @@ Pracuj v tematických větvích a před pull requestem spusť lokální kontroly
 
 ## Licence
 
-SINE je bezplatný open-source projekt pod [licencí MIT](LICENSE). Produkční balík obsahuje vlastní licenci `LICENSE` i úplná příslušná oznámení v `THIRD_PARTY_LICENSES.txt`. Sestavení vychází z modulů přibalených do výsledného JavaScriptu a při nezkontrolované závislosti skončí chybou. Oba soubory patří i do případné desktopové distribuce.
+SINE je bezplatný open-source projekt pod [licencí MIT](LICENSE). Produkční balík obsahuje vlastní licenci `LICENSE` i úplná příslušná oznámení v `THIRD_PARTY_LICENSES.txt`. Sestavení vychází z modulů přibalených do výsledného JavaScriptu a při nezkontrolované závislosti skončí chybou. Oba soubory jsou součástí statického webového artefaktu. Web neobsahuje binární knihovny Electronu ani FFmpegu.

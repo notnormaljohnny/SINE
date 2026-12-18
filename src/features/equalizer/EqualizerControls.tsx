@@ -12,8 +12,8 @@ import {
 } from '../../dsp/equalizer';
 import { frequencyAt, frequencyRatio } from '../analyzer/spectrumScale';
 
-export const EQ_TRACE = '#623b88';
-export const FILTERED_TRACE = '#a23526';
+export const EQ_TRACE = 'data-2';
+export const FILTERED_TRACE = 'data-filtered';
 export const EQ_TICKS = [12, 0, -12, -24, -36, EQ_MIN_DB];
 
 export function gainRatio(db: number) {
@@ -106,7 +106,8 @@ export function EqualizerPoints({
         const hz = Math.min(max, settings.bands[band].hz);
         const x = frequencyRatio(hz, maxHz);
         const y = gainRatio(gain);
-        const { name, color } = EQ_FILTERS[band];
+        const { name } = EQ_FILTERS[band];
+        const color = ['var(--data-1)', 'var(--data-2)', 'var(--data-3)'][band];
         return (
           <button
             key={band}

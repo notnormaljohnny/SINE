@@ -1,3 +1,4 @@
+import { chartPalette, useTheme } from '../../shell/theme';
 import { useEffect, useRef, type PointerEvent } from 'react';
 import type { PlaybackPosition } from '../../audio/playback';
 import type { PcmPreview } from '../../audio/pcmCapture';
@@ -37,6 +38,7 @@ export default function Waveform({
     move: (start: number) => void;
   };
 }) {
+  const theme = useTheme();
   const ref = useRef<HTMLCanvasElement>(null);
   const slider = useRef<HTMLInputElement>(null);
   const grab = useRef<{ pointerId: number; offset: number } | null>(null);
@@ -85,6 +87,9 @@ export default function Waveform({
     const canvas = ref.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
+    const ink = chartPalette();
+    const axisColor = ink('plot-axis');
+    const traceColor = ink('data-1');
     const samples = preview?.samples ?? pcm?.channels[0];
     const totalFrames =
       pcm?.frameCount ??
@@ -121,14 +126,14 @@ export default function Waveform({
       context.moveTo(0, height / 2);
       context.lineTo(width, height / 2);
       context.lineWidth = ratio;
-      context.strokeStyle = '#bcbcbc';
+      context.strokeStyle = axisColor;
       context.stroke();
 
       const scale = analyser ? amplitudeScale(history) : envelope.scale;
       const step = width / columns;
       const y = (value: number) => height / 2 - (value / scale) * height * 0.44;
       context.beginPath();
-      context.strokeStyle = '#222';
+      context.strokeStyle = traceColor;
       context.lineWidth = step;
       for (
         let column = 0;
@@ -182,7 +187,7 @@ export default function Waveform({
       if (pending !== undefined) cancelAnimationFrame(pending);
       observer.disconnect();
     };
-  }, [analyser, pcm, preview]);
+  }, [analyser, pcm, preview, theme]);
 
   return (
     <figure className="waveform">

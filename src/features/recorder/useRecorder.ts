@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   captureMicrophone,
   decodeMicrophone,
@@ -99,6 +99,23 @@ export function useRecorder(storage: RecordingStorage) {
   }
 
   useEffect(() => cancel, []);
+
+  const stopInBackground = useEffectEvent(() => {
+    if (state.status === 'playing') pause();
+    else if (operation.current) reset();
+  });
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) stopInBackground();
+    };
+    const onPageHide = () => stopInBackground();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, []);
 
   async function record() {
     if (operation.current) return;

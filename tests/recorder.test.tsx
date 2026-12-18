@@ -165,11 +165,26 @@ describe('modul nahrávání v DOM', () => {
   }
 
   async function click(label: string) {
+    if (
+      [
+        'Fyzika zvuku',
+        'Nahrávání a spektrum',
+        'Fourierův rozklad',
+        'Skládání vln',
+      ].includes(label) &&
+      container.querySelector('#nav-lab')?.getAttribute('aria-current') !==
+        'page'
+    ) {
+      await act(async () => button('Laboratoř').click());
+    }
     await act(async () => button(label).click());
   }
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    document.documentElement.style.setProperty('--data-1', '#87c4f6');
+    document.documentElement.style.setProperty('--data-filtered', '#ffad9d');
+    document.documentElement.style.setProperty('--data-2', '#c9b5ed');
     resizeCallbacks.clear();
     stored = undefined;
     audioTime = 0;
@@ -218,6 +233,7 @@ describe('modul nahrávání v DOM', () => {
   afterEach(async () => {
     await act(async () => root?.unmount());
     container.remove();
+    document.documentElement.removeAttribute('style');
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -591,6 +607,7 @@ describe('modul nahrávání v DOM', () => {
     await click('Zastavit nahrávání');
     bounds.mockReturnValue({ height: 900 } as DOMRect);
     resizeCallbacks.get(section)!();
+    raf.mock.lastCall?.[0](performance.now());
     expect(section.style.minBlockSize).toBe('900px');
     await click('Přehrát nahrávku');
     const pause = button('Pozastavit');
@@ -909,8 +926,8 @@ describe('modul nahrávání v DOM', () => {
     expect(tooltip.hidden).toBe(true);
   });
 
-  it('zobrazuje verzi 0.8.0 a přepíná přístupné záložky klávesnicí', async () => {
-    expect(container.textContent).toContain('Vývojová verze 0.8.0');
+  it('zobrazuje verzi 0.9.0 a přepíná přístupné záložky klávesnicí', async () => {
+    expect(container.textContent).toContain('Vývojová verze 0.9.0');
     const tabs = [
       ...container.querySelectorAll<HTMLButtonElement>('[role=tab]'),
     ];
@@ -1920,8 +1937,8 @@ describe('modul nahrávání v DOM', () => {
         filtered:
           chart.querySelectorAll<HTMLInputElement>('.eq-legend input')[1]
             .checked,
-        filteredCurve: strokes.get('#a23526'),
-        responseCurve: strokes.get('#623b88'),
+        filteredCurve: strokes.get('#ffad9d'),
+        responseCurve: strokes.get('#c9b5ed'),
       };
     };
     const underwater = await drawPreset('1');
@@ -2040,8 +2057,8 @@ describe('modul nahrávání v DOM', () => {
       false,
       true,
     ]);
-    expect(strokeColors).toContain('#222');
-    expect(strokeColors).not.toContain('#a23526');
+    expect(strokeColors).toContain('#87c4f6');
+    expect(strokeColors).not.toContain('#ffad9d');
     await act(async () => filtered.click());
     repaint();
     expect([original.checked, filtered.checked, curve.checked]).toEqual([
@@ -2049,16 +2066,16 @@ describe('modul nahrávání v DOM', () => {
       true,
       true,
     ]);
-    expect(strokeColors).toContain('#a23526');
-    expect(strokeColors).not.toContain('#222');
+    expect(strokeColors).toContain('#ffad9d');
+    expect(strokeColors).not.toContain('#87c4f6');
     strokeColors.length = 0;
     await act(async () => curve.click());
-    expect(strokeColors).toContain('#a23526');
-    expect(strokeColors).not.toContain('#623b88');
+    expect(strokeColors).toContain('#ffad9d');
+    expect(strokeColors).not.toContain('#c9b5ed');
     strokeColors.length = 0;
     await act(async () => filtered.click());
-    expect(strokeColors).not.toContain('#a23526');
-    expect(strokeColors).not.toContain('#222');
+    expect(strokeColors).not.toContain('#ffad9d');
+    expect(strokeColors).not.toContain('#87c4f6');
     drawing.stroke.mockReset();
   });
 
@@ -2330,6 +2347,55 @@ describe('modul nahrávání v DOM', () => {
     expect(node.start).not.toHaveBeenCalled();
     await click('Přehrát nahrávku');
     expect(status()).toBe('Probíhá přehrávání.');
+  });
+
+  it('při skrytí stránky bezpečně zruší probíhající nahrávání', async () => {
+    await click('Spustit nahrávání');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await act(async () =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    );
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(status()).not.toBe('Probíhá nahrávání.');
+    expect(storage.save).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    await act(async () =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    );
+    expect(getUserMedia).toHaveBeenCalledOnce();
+  });
+
+  it('při pagehide zruší i čekající oprávnění a uvolní pozdě získaný stream', async () => {
+    let permit!: (stream: unknown) => void;
+    getUserMedia.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          permit = resolve;
+        }),
+    );
+    await click('Spustit nahrávání');
+    await act(async () => window.dispatchEvent(new Event('pagehide')));
+    await act(async () => permit({ getTracks: () => [track] }));
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it('při přechodu na pozadí pozastaví přehrávání bez automatického pokračování', async () => {
+    await click('Spustit nahrávání');
+    await click('Zastavit nahrávání');
+    await click('Přehrát nahrávku');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await act(async () =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    );
+    expect(status()).toBe('Přehrávání je pozastavené.');
+    expect(node.stop).toHaveBeenCalledOnce();
+    hidden.mockReturnValue(false);
+    await act(async () =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    );
+    expect(node.start).toHaveBeenCalledOnce();
+    expect(status()).toBe('Přehrávání je pozastavené.');
   });
 
   it('uvolní pozdě získaný mikrofon po odpojení komponenty', async () => {

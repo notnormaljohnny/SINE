@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { Buffer } from 'node:buffer';
+import { chromium } from '@playwright/test';
+import { startWebServer } from './web-server.mjs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const profile = await mkdtemp(join(tmpdir(), 'sine-smoke-'));
-const executable = resolve(
-  'release',
-  `SINE-darwin-${process.arch}`,
-  'SINE.app/Contents/MacOS/SINE',
-);
+const server = await startWebServer();
+let launches = 0;
 const manifest = JSON.parse(await readFile('package.json', 'utf8'));
 
 async function waitFor(getValue, description) {
@@ -114,82 +112,18 @@ async function finishEqualizerDrag(evaluate, type, dx, dy) {
 }
 
 async function run(check) {
-  const portFile = join(profile, 'DevToolsActivePort');
-  await rm(portFile, { force: true });
-  const app = spawn(
-    executable,
-    [
-      `--user-data-dir=${profile}`,
-      '--remote-debugging-port=0',
-      // Keep Canvas and audio checks independent of test window visibility.
+  const context = await chromium.launchPersistentContext(profile, {
+    headless: true,
+    viewport: { width: 1100, height: 850 },
+    args: [
       '--disable-backgrounding-occluded-windows',
       '--disable-background-timer-throttling',
-      '--proxy-server=http://127.0.0.1:9',
-      '--proxy-bypass-list=<-loopback>',
     ],
-    {
-      stdio: ['ignore', 'ignore', 'inherit'],
-    },
-  );
-  const stopped = once(app, 'exit');
-  const deadline = setTimeout(() => {
-    console.error('Časový limit smoke testu Electronu vypršel.');
-    socket?.close();
-    app.kill('SIGKILL');
-  }, 50_000);
-  let socket;
+  });
   try {
-    const port = await waitFor(async () => {
-      if (app.exitCode !== null || app.signalCode !== null)
-        throw new Error(
-          `SINE skončilo před načtením (${app.exitCode ?? app.signalCode}).`,
-        );
-      return (await readFile(portFile, 'utf8').catch(() => '')).split('\n')[0];
-    }, 'SINE neotevřelo lokální kanál pro smoke test.');
-
-    const target = await waitFor(async () => {
-      const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
-        signal: AbortSignal.timeout(3000),
-      });
-      const tabs = await response.json();
-      return tabs.find(
-        (tab) => tab.type === 'page' && tab.url.startsWith('app://sine/'),
-      );
-    }, 'SINE nenačetlo lokální stránku.');
-    socket = new WebSocket(target.webSocketDebuggerUrl);
-    await Promise.race([
-      once(socket, 'open'),
-      delay(5000, undefined, { ref: false }).then(() => {
-        throw new Error('Kanál smoke testu se nepřipojil.');
-      }),
-    ]);
-
-    let nextId = 0;
-    async function send(method, params = {}) {
-      const id = ++nextId;
-      return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          socket.removeEventListener('message', receive);
-          const detail = params.expression?.trim().slice(0, 120);
-          reject(
-            new Error(
-              `Electron neodpověděl na ${method}${detail ? ` (${detail})` : ''}.`,
-            ),
-          );
-        }, 8000);
-        function receive(event) {
-          const message = JSON.parse(event.data);
-          if (message.id !== id) return;
-          socket.removeEventListener('message', receive);
-          clearTimeout(timeout);
-          if (message.error) reject(new Error(message.error.message));
-          else resolve(message.result);
-        }
-        socket.addEventListener('message', receive);
-        socket.send(JSON.stringify({ id, method, params }));
-      });
-    }
-
+    const page = context.pages()[0];
+    const cdp = await context.newCDPSession(page);
+    const send = (method, params = {}) => cdp.send(method, params);
     async function evaluate(expression) {
       const { result, exceptionDetails } = await send('Runtime.evaluate', {
         expression,
@@ -201,11 +135,16 @@ async function run(check) {
         throw new Error(result.description ?? exceptionDetails.text);
       return result.value;
     }
-
-    await waitFor(
-      () => evaluate(`document.querySelector('h1')?.textContent === 'SINE'`),
-      'SINE se nenačetlo bez dostupného proxy.',
-    );
+    // First launch prepares the cache online. All following launches start offline.
+    if (launches++) await context.setOffline(true);
+    await page.goto(server.url);
+    await page.locator('[data-offline=ready]').waitFor({ timeout: 20000 });
+    if (launches === 1) {
+      server.setOnline(false);
+      await context.setOffline(true);
+      await page.reload();
+      await page.locator('[data-offline=ready]').waitFor({ timeout: 20000 });
+    }
     await send('Network.overrideNetworkState', {
       offline: true,
       latency: 0,
@@ -223,27 +162,39 @@ async function run(check) {
       await evaluate("document.querySelector('.version')?.textContent"),
       `Vývojová verze ${manifest.version}`,
     );
-    assert.equal(
-      await evaluate("window.open('https://example.invalid/') === null"),
-      true,
+    assert.equal(await evaluate('location.href'), server.url);
+    console.log(
+      'Ověřen produkční /SINE/ bez sítě z trvalého profilu Chromium.',
     );
-    console.log('Ověřen app://sine bez sítě, začíná kontrola záznamu.');
     await check(evaluate, send);
-    socket.send(JSON.stringify({ id: ++nextId, method: 'Browser.close' }));
-    await Promise.race([stopped, delay(3000, undefined, { ref: false })]);
   } finally {
-    clearTimeout(deadline);
-    socket?.close();
-    await Promise.race([stopped, delay(2000, undefined, { ref: false })]);
-    if (app.exitCode === null && app.signalCode === null) app.kill();
-    await Promise.race([stopped, delay(3000, undefined, { ref: false })]);
-    if (app.exitCode === null && app.signalCode === null) app.kill('SIGKILL');
-    await stopped;
+    await context.close();
   }
 }
 
+async function chooseTheme(evaluate, theme) {
+  await evaluate("document.querySelector('#nav-settings').click()");
+  await evaluate(
+    `document.querySelector('input[name=appearance][value=${theme}]').click()`,
+  );
+  assert.equal(await evaluate('document.documentElement.dataset.theme'), theme);
+}
+
+async function openTool(evaluate, tool) {
+  if (
+    (await evaluate(
+      "document.querySelector('#nav-lab').getAttribute('aria-current')",
+    )) !== 'page'
+  ) {
+    await evaluate("document.querySelector('#nav-lab').click()");
+  }
+  await evaluate(
+    `document.getElementById(${JSON.stringify('tab-' + tool)}).click()`,
+  );
+}
+
 async function checkCharts(evaluate, panel, width) {
-  await evaluate(`document.querySelector('#tab-${panel}').click()`);
+  await openTool(evaluate, panel);
   await waitFor(
     () =>
       evaluate(`(() => {
@@ -257,25 +208,39 @@ async function checkCharts(evaluate, panel, width) {
     const panel = document.querySelector('#${panel}');
     const styles = getComputedStyle(document.documentElement);
     const canvases = [...panel.querySelectorAll('canvas')];
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const background = dark ? [16, 30, 45] : [248, 250, 252];
+    const luminance = (rgb) => rgb.reduce((sum, channel, index) => {
+      const value = channel / 255;
+      const linear = value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      return sum + linear * [0.2126, 0.7152, 0.0722][index];
+    }, 0);
+    const backgroundLum = luminance(background);
     return {
       width: document.documentElement.scrollWidth,
       page: styles.backgroundColor,
       scheme: styles.colorScheme,
+      dark,
       plots: canvases.every((canvas) => {
-        if (getComputedStyle(canvas).backgroundColor !== 'rgb(255, 255, 255)') return false;
+        if (getComputedStyle(canvas).backgroundColor !== 'rgb(' + background.join(', ') + ')') return false;
         const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
         for (let index = 0; index < data.length; index += 4) {
-          const brightness = 0.21 * data[index] + 0.72 * data[index + 1] + 0.07 * data[index + 2];
-          if (255 - (255 - brightness) * data[index + 3] / 255 < 150) return true;
+          if (data[index + 3] < 128) continue;
+          const alpha = data[index + 3] / 255;
+          const color = luminance(background.map((channel, i) => channel * (1 - alpha) + data[index + i] * alpha));
+          if ((Math.max(color, backgroundLum) + .05) / (Math.min(color, backgroundLum) + .05) >= 3) return true;
         }
         return false;
       }),
     };
   })()`);
-  assert.equal(view.page, 'rgb(255, 255, 255)');
-  assert.equal(view.scheme, 'light');
+  assert.equal(view.page, view.dark ? 'rgb(16, 28, 44)' : 'rgb(255, 255, 255)');
+  assert.equal(view.scheme, view.dark ? 'dark' : 'light');
   assert.ok(view.width <= width, `Panel ${panel} přetéká při ${width} px.`);
-  assert.ok(view.plots, `Panel ${panel} nezobrazuje čitelné křivky na bílé.`);
+  assert.ok(
+    view.plots,
+    `Panel ${panel} nezobrazuje dostatečně kontrastní data.`,
+  );
 }
 
 async function clickVisible(evaluate, label) {
@@ -283,8 +248,673 @@ async function clickVisible(evaluate, label) {
     .find((button) => !button.closest('[hidden]') && button.textContent.trim() === ${JSON.stringify(label)}).click()`);
 }
 
+const screenshots = process.env.SINE_COURSE_SCREENSHOTS_DIR;
+const navigationScreenshots = process.env.SINE_NAV_SCREENSHOTS_DIR;
+
+async function captureCourse(
+  evaluate,
+  send,
+  name,
+  directory = screenshots,
+  keepFocus = false,
+) {
+  if (!directory) return;
+  await evaluate(
+    `${keepFocus ? '' : 'document.activeElement?.blur(); window.scrollTo(0, 0);'} new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`,
+  );
+  const { cssContentSize } = await send('Page.getLayoutMetrics');
+  const { data } = await send('Page.captureScreenshot', {
+    format: 'png',
+    fromSurface: true,
+    captureBeyondViewport: true,
+    clip: {
+      x: 0,
+      y: 0,
+      width: Math.ceil(cssContentSize.width),
+      height: Math.ceil(cssContentSize.height),
+      scale: 1,
+    },
+  });
+  const theme = await evaluate('document.documentElement.dataset.theme');
+  await writeFile(
+    join(directory, `${theme}-${name}.png`),
+    Buffer.from(data, 'base64'),
+  );
+}
+
+async function courseScreenshotPair(evaluate, send, name, section = 'Výuka') {
+  if (!screenshots) return;
+  await captureCourse(evaluate, send, name);
+  await chooseTheme(evaluate, 'light');
+  await clickVisible(evaluate, section);
+  await captureCourse(evaluate, send, name);
+  await chooseTheme(evaluate, 'dark');
+  await clickVisible(evaluate, section);
+}
+
+async function setCourseRange(evaluate, index, value) {
+  await evaluate(`(() => {
+    const field = document.querySelectorAll('.interactive-lesson input[type=range]')[${index}];
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, String(${value}));
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+}
+
+async function walkCourseLesson(evaluate, send, lesson) {
+  const snapshot = (name) =>
+    courseScreenshotPair(evaluate, send, `L${lesson}-${name}`);
+  const count = await evaluate(
+    "document.querySelectorAll('.course-position li').length",
+  );
+  const task = () =>
+    evaluate(
+      "document.querySelector('.course-task [role=status]')?.textContent",
+    );
+  const setSelect = (selector, value) =>
+    evaluate(`(() => {
+    const field = document.querySelector(${JSON.stringify(selector)});
+    field.value = ${JSON.stringify(value)};
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  const toggle = (index) =>
+    evaluate(
+      `document.querySelectorAll('.interactive-lesson input[type=checkbox]')[${index}].click()`,
+    );
+  for (let step = 1; step <= count; step++) {
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#nav-learning').getAttribute('aria-current')",
+      ),
+      'page',
+    );
+    assert.ok(
+      await evaluate(
+        "document.documentElement.scrollWidth <= innerWidth && !document.querySelector('.education-return')",
+      ),
+    );
+    await snapshot(`krok-${step}`);
+    const practice = await evaluate(
+      "Boolean(document.querySelector('.course-task'))",
+    );
+    if (practice) {
+      await clickVisible(evaluate, 'Ověřit výsledek');
+      assert.match(await task(), /Zkus pozorovat znovu/);
+      if (lesson === 2)
+        await setSelect(
+          '.interactive-lesson select',
+          step === 5 ? 'steel' : 'vacuum',
+        );
+      if (lesson === 3)
+        await setCourseRange(
+          evaluate,
+          step === 3 ? 1 : 0,
+          step === 3 ? 60 : 400,
+        );
+      if (lesson === 4)
+        await setCourseRange(
+          evaluate,
+          step === 2 ? 2 : step === 3 ? 1 : 0,
+          step === 2 ? 0 : step === 3 ? 40 : 444,
+        );
+      if (lesson === 5) {
+        await toggle(1);
+        await toggle(2);
+      }
+      if (lesson === 6 && step === 3) await setCourseRange(evaluate, 1, 10);
+      if (lesson === 6 && step === 6) {
+        await clickVisible(evaluate, 'Zobrazit spektrum');
+        await clickVisible(evaluate, 'Ověřit výsledek');
+        assert.match(await task(), /Odečti frekvenci/);
+        await evaluate(`(() => {
+          const field = document.querySelector('.interactive-lesson input[type=number]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '220');
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        })()`);
+      }
+      if (lesson === 7) {
+        const options = await evaluate(
+          "document.querySelectorAll('.course-components input').length",
+        );
+        assert.ok(options >= 2);
+        for (let i = 1; i < options; i++) await toggle(i);
+      }
+      if (lesson === 8) await setCourseRange(evaluate, 1, step === 2 ? -24 : 9);
+      await clickVisible(evaluate, 'Ověřit výsledek');
+      assert.match(await task(), /Úkol splněn/);
+      await snapshot(`ukol-${step}-splnen`);
+    }
+    if (step < count) await clickVisible(evaluate, 'Další část →');
+  }
+  await clickVisible(evaluate, 'Spustit kvíz');
+  await snapshot('kviz');
+  for (let i = 0; i < 4; i++) {
+    await evaluate("document.querySelector('.course-quiz input').click()");
+    await clickVisible(evaluate, 'Potvrdit odpověď');
+    await clickVisible(
+      evaluate,
+      i === 3 ? 'Zobrazit výsledek' : 'Další otázka',
+    );
+  }
+  assert.match(
+    await evaluate("document.querySelector('.course-quiz').textContent"),
+    /Správně/,
+  );
+  await snapshot('vysledek');
+  if (lesson === 8) await clickVisible(evaluate, 'Zopakovat kvíz');
+  await clickVisible(evaluate, 'Zpět na výukovou cestu');
+}
+
+async function walkFirstLesson(evaluate, send) {
+  const snapshot = (name, section) =>
+    courseScreenshotPair(evaluate, send, name, section);
+  const title = () =>
+    evaluate("document.querySelector('#course-step-title').textContent");
+  const task = () =>
+    evaluate(
+      "document.querySelector('.course-task [role=status]')?.textContent",
+    );
+  const advance = async (position, name) => {
+    await clickVisible(evaluate, 'Další část →');
+    assert.match(
+      await evaluate(
+        "document.querySelector('.course-position p').textContent",
+      ),
+      new RegExp(`Část ${position} z 8`),
+    );
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#nav-learning').getAttribute('aria-current')",
+      ),
+      'page',
+    );
+    assert.ok(
+      await evaluate(
+        "document.documentElement.scrollWidth <= innerWidth && !document.querySelector('.education-return')",
+      ),
+    );
+    await snapshot(name);
+  };
+  assert.equal(await title(), 'Kde se bere zvuk?');
+  await snapshot('01-zdroj');
+  await advance(2, '02-kmitani');
+  const point = () =>
+    evaluate("document.querySelector('.course-point').getAttribute('cy')");
+  const still = await point();
+  await clickVisible(evaluate, 'Spustit pohyb');
+  await waitFor(async () => (await point()) !== still, 'Struna se nepohnula.');
+  await clickVisible(evaluate, 'Pozastavit pohyb');
+  await advance(3, '03-vychylka');
+  await clickVisible(evaluate, 'Ověřit výsledek');
+  assert.match(await task(), /mimo rovnováhu/);
+  await snapshot('03-vychylka-chyba');
+  await evaluate("document.querySelector('.course-task summary').click()");
+  await snapshot('03-vychylka-napoveda');
+  await setCourseRange(evaluate, 0, 25);
+  await clickVisible(evaluate, 'Ověřit výsledek');
+  assert.match(await task(), /Úkol splněn.*nenulová amplituda/);
+  await snapshot('03-vychylka-splneno');
+  await clickVisible(evaluate, 'Přehled');
+  await snapshot('09-pokracovani-z-prehledu', 'Přehled');
+  await evaluate("document.querySelector('.overview .primary-action').click()");
+  assert.equal(await title(), 'Rovnovážná poloha a výchylka');
+
+  await advance(4, '04-amplituda');
+  await setCourseRange(evaluate, 1, 75);
+  await clickVisible(evaluate, 'Ověřit výsledek');
+  assert.match(await task(), /0 %/);
+  await setCourseRange(evaluate, 1, 0);
+  await clickVisible(evaluate, 'Ověřit výsledek');
+  assert.match(await task(), /Úkol splněn.*nulové amplitudě/);
+  await snapshot('04-amplituda-splneno');
+
+  await advance(5, '05-zvuk');
+  const bitmap = () =>
+    evaluate("document.querySelector('.wave-demo canvas').toDataURL()");
+  await setCourseRange(evaluate, 0, 25);
+  const dark = await bitmap();
+  await chooseTheme(evaluate, 'light');
+  await clickVisible(evaluate, 'Výuka');
+  assert.equal(await title(), 'Od kmitání ke zvuku');
+  assert.equal(
+    await evaluate(
+      "document.querySelector('.course-controls input[type=range]').value",
+    ),
+    '25',
+  );
+  await waitFor(
+    async () => (await bitmap()) !== dark,
+    'Změna motivu nepřekreslila vložený Canvas.',
+  );
+  const light = await bitmap();
+  await evaluate(
+    'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
+  );
+  assert.equal(
+    await bitmap(),
+    light,
+    'Přepnutí motivu rozběhlo pozastavený model.',
+  );
+  await chooseTheme(evaluate, 'dark');
+  await clickVisible(evaluate, 'Výuka');
+
+  await advance(6, '06-castice');
+  for (const [width, height] of [
+    [320, 680],
+    [640, 350],
+    [900, 720],
+    [1440, 900],
+    [1920, 1080],
+  ]) {
+    await send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    assert.ok(
+      await evaluate(`window.innerWidth === ${width} &&
+      document.documentElement.scrollWidth <= ${width} &&
+      document.querySelector('.wave-demo canvas').getBoundingClientRect().width <= ${width}`),
+      `Výukový krok přetéká při ${width} × ${height}.`,
+    );
+    if (screenshots && (width === 320 || width === 640))
+      await snapshot(`06-castice-${width}`);
+  }
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: screenshots ? 1280 : 320,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await advance(7, '07-vakuum');
+  await evaluate("document.querySelector('.course-choices input').click()");
+  await evaluate(`(() => {
+    const field = document.querySelector('.course-medium select');
+    field.value = 'vacuum';
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  assert.equal(
+    await evaluate("document.querySelectorAll('.wave-demo canvas').length"),
+    1,
+  );
+  assert.match(
+    await evaluate(
+      "document.querySelector('.wave-demo canvas').getAttribute('aria-label')",
+    ),
+    /ve vakuu bez částic/,
+  );
+  await clickVisible(evaluate, 'Ověřit výsledek');
+  assert.match(await task(), /Úkol splněn.*látka/);
+  await snapshot('07-vakuum-splneno');
+
+  await advance(8, '08-shrnuti');
+  await clickVisible(evaluate, 'Spustit kvíz');
+  await snapshot('08-kviz');
+  for (const [index, value] of ['a', 'a', 'c', 'b'].entries()) {
+    const radio = `document.querySelector('.course-quiz input[value="${value}"]')`;
+    if (index === 0) {
+      await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      await evaluate(`${radio}.focus()`);
+      const space = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        text: ' ',
+        ...space,
+      });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
+      assert.equal(await evaluate(`${radio}.checked`), true);
+      await send('Emulation.setFocusEmulationEnabled', { enabled: false });
+    } else await evaluate(`${radio}.click()`);
+    await clickVisible(evaluate, 'Potvrdit odpověď');
+    if (index < 2)
+      await snapshot(index === 0 ? '08-kviz-chyba' : '08-kviz-spravne');
+    await clickVisible(
+      evaluate,
+      index === 3 ? 'Zobrazit výsledek' : 'Další otázka',
+    );
+  }
+  assert.match(
+    await evaluate("document.querySelector('.course-quiz').textContent"),
+    /Správně 3 z 4/,
+  );
+  assert.match(
+    await evaluate("document.querySelector('.course-position p').textContent"),
+    /Dokončené části 8 z 8/,
+  );
+  await snapshot('08-dokonceno');
+  await clickVisible(evaluate, 'Zpět na výukovou cestu');
+}
+
+async function selectCoursePart(evaluate, position) {
+  await evaluate(
+    `document.querySelectorAll('.course-position button')[${position - 1}].click()`,
+  );
+}
+
+async function partPoint(evaluate, position) {
+  return evaluate(`(() => {
+    const button = document.querySelectorAll('.course-position button')[${position - 1}];
+    button.scrollIntoView({ block: 'nearest' });
+    const bounds = button.getBoundingClientRect();
+    return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  })()`);
+}
+
+async function verifyPartNavigation(evaluate, send) {
+  const snapshot = (name) =>
+    captureCourse(evaluate, send, name, navigationScreenshots, true);
+  const position = () =>
+    evaluate(
+      "document.querySelector('.course-position button[aria-current=step]').textContent.trim()",
+    );
+  const keyboard = async (key, code, windowsVirtualKeyCode) => {
+    const text = key === 'Enter' ? '\r' : key === ' ' ? ' ' : '';
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key,
+      code,
+      windowsVirtualKeyCode,
+      text,
+    });
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key,
+      code,
+      windowsVirtualKeyCode,
+    });
+  };
+  await clickVisible(evaluate, 'Výuka');
+  await clickVisible(evaluate, 'Co je vlastně zvuk?');
+  for (const theme of ['dark', 'light']) {
+    await chooseTheme(evaluate, theme);
+    await clickVisible(evaluate, 'Výuka');
+    for (const width of [320, 540, 900, 1440, 1920]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      const measure = await evaluate(`(() => {
+        const buttons = [...document.querySelectorAll('.course-position button')];
+        return {
+          count: buttons.length,
+          width: document.documentElement.scrollWidth,
+          targets: buttons.map(button => {
+            const rect = button.getBoundingClientRect();
+            return [rect.x, rect.right, rect.y, rect.bottom, rect.width, rect.height, Boolean(button.getAttribute('aria-label'))];
+          }),
+          current: buttons.filter(button => button.getAttribute('aria-current') === 'step').length,
+        };
+      })()`);
+      assert.equal(measure.count, 8);
+      assert.equal(measure.current, 1);
+      assert.ok(measure.width <= width);
+      for (const [
+        i,
+        [left, right, top, bottom, w, h, labelled],
+      ] of measure.targets.entries()) {
+        assert.ok(
+          left >= 0 && right <= width && w >= 44 && h >= 44 && labelled,
+        );
+        assert.ok(
+          measure.targets
+            .slice(i + 1)
+            .every(
+              ([x, r, y, b]) =>
+                right <= x || r <= left || bottom <= y || b <= top,
+            ),
+          'Segmenty se překrývají.',
+        );
+      }
+      console.log(
+        `Části lekce ${theme} ${width} px: nejmenší cíl ${Math.floor(Math.min(...measure.targets.map((target) => target[4])))} × ${Math.floor(Math.min(...measure.targets.map((target) => target[5])))} CSS px.`,
+      );
+      if (width === 320) await snapshot('01-uzke-okno');
+    }
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await selectCoursePart(evaluate, 1);
+    await snapshot('02-prvni-cast');
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    const fifth = await partPoint(evaluate, 5);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...fifth });
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('.course-position-name').textContent.includes('Od kmitání ke zvuku')",
+        ),
+      'Chybí název části při najetí.',
+    );
+    if (navigationScreenshots) {
+      // DevTools screenshot capture can clear synthetic hover. Focus keeps the
+      // identical catalogue label visible in the screenshot.
+      await evaluate(
+        "document.querySelectorAll('.course-position button')[4].focus()",
+      );
+    }
+    await snapshot('03-nazev-segmentu');
+    await send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      button: 'left',
+      clickCount: 1,
+      ...fifth,
+    });
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      button: 'left',
+      clickCount: 1,
+      ...fifth,
+    });
+    assert.equal(await position(), '5');
+    await snapshot('04-primy-prechod');
+    const second = await partPoint(evaluate, 2);
+    await send('Emulation.setTouchEmulationEnabled', {
+      enabled: true,
+      maxTouchPoints: 1,
+    });
+    await send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [second],
+    });
+    await send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+    assert.equal(await position(), '2');
+    await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await evaluate("document.querySelector('.course-position button').focus()");
+    await keyboard('Tab', 'Tab', 9);
+    assert.equal(
+      await evaluate(
+        "document.activeElement === document.querySelectorAll('.course-position button')[1]",
+      ),
+      true,
+    );
+    assert.equal(
+      await evaluate("document.activeElement.matches(':focus-visible')"),
+      true,
+    );
+    await snapshot('05-klavesnicovy-focus');
+    await keyboard('Tab', 'Tab', 9);
+    assert.equal(
+      await evaluate(
+        "document.activeElement === document.querySelectorAll('.course-position button')[2]",
+      ),
+      true,
+    );
+    await keyboard('Enter', 'Enter', 13);
+    await waitFor(
+      async () => /^3/.test(await position()),
+      'Enter neotevřel třetí část.',
+    );
+
+    await setCourseRange(evaluate, 0, 25);
+    await clickVisible(evaluate, 'Ověřit výsledek');
+    await selectCoursePart(evaluate, 1);
+    await clickVisible(evaluate, 'Další část →');
+    await evaluate(
+      "document.querySelectorAll('.course-position button')[2].focus()",
+    );
+    await keyboard(' ', 'Space', 32);
+    assert.match(await position(), /^3.*✓/s);
+    assert.equal(
+      await evaluate("Boolean(document.querySelector('.course-solved'))"),
+      true,
+    );
+    assert.ok(
+      await evaluate(`(() => {
+        const [completed, incomplete, current] = document.querySelectorAll('.course-position button');
+        const colors = [completed, incomplete, current].map(button => getComputedStyle(button).borderBottomColor);
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--accent)';
+        document.body.append(probe);
+        const accent = getComputedStyle(probe).color;
+        probe.remove();
+        return new Set(colors).size === 3 && colors[2] === accent;
+      })()`),
+      'Dokončený aktuální segment musí mít tyrkysovou čáru odlišenou od zelené a šedé.',
+    );
+    await snapshot('06-dokoncena-aktualni-cast');
+    await send('Emulation.setFocusEmulationEnabled', { enabled: false });
+    await selectCoursePart(evaluate, 5);
+    await selectCoursePart(evaluate, 2);
+  }
+  await selectCoursePart(evaluate, 8);
+  assert.match(
+    await evaluate("document.querySelector('#course-step-title').textContent"),
+    /Co už o zvuku víš/,
+  );
+  await clickVisible(evaluate, 'Spustit kvíz');
+  await evaluate("document.querySelector('.course-quiz input').click()");
+  await clickVisible(evaluate, 'Potvrdit odpověď');
+  await clickVisible(evaluate, 'Další otázka');
+  await selectCoursePart(evaluate, 4);
+  await selectCoursePart(evaluate, 8);
+  assert.match(
+    await evaluate(
+      "document.querySelector('#education-quiz-title').textContent",
+    ),
+    /Otázka 2 z 4/,
+  );
+  await selectCoursePart(evaluate, 5);
+  await selectCoursePart(evaluate, 2);
+  await clickVisible(evaluate, 'Spustit pohyb');
+  await selectCoursePart(evaluate, 2);
+  assert.ok(
+    await evaluate(
+      "Array.from(document.querySelectorAll('.interactive-lesson button')).some(button => button.textContent === 'Pozastavit pohyb')",
+    ),
+  );
+}
+
 try {
+  await run(verifyPartNavigation);
+  await run(async (evaluate) => {
+    assert.match(
+      await evaluate("document.querySelector('.overview-last').textContent"),
+      /Část 2 z 8/,
+    );
+    await clickVisible(evaluate, 'Pokračovat v lekci →');
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#course-step-title').textContent",
+      ),
+      'Co je kmitání?',
+    );
+    await clickVisible(evaluate, 'Zpět na výukovou cestu');
+    await clickVisible(evaluate, 'Proč každý zvuk zní jinak?');
+    await evaluate(`(() => {
+      window.sinePreviewEvents = { started: 0, stopped: 0 };
+      const start = AudioBufferSourceNode.prototype.start;
+      const stop = AudioBufferSourceNode.prototype.stop;
+      AudioBufferSourceNode.prototype.start = function (...args) { window.sinePreviewEvents.started++; return start.apply(this, args); };
+      AudioBufferSourceNode.prototype.stop = function (...args) { window.sinePreviewEvents.stopped++; return stop.apply(this, args); };
+    })()`);
+    await clickVisible(evaluate, 'Přehrát tón');
+    await waitFor(
+      () => evaluate('window.sinePreviewEvents.started === 1'),
+      'Výukový poslech nezačal.',
+    );
+    await selectCoursePart(evaluate, 1);
+    assert.equal(await evaluate('window.sinePreviewEvents.stopped'), 0);
+    await selectCoursePart(evaluate, 3);
+    await waitFor(
+      () => evaluate('window.sinePreviewEvents.stopped === 1'),
+      'Přímý přechod nezastavil poslech.',
+    );
+    assert.equal(await evaluate('window.sinePreviewEvents.started'), 1);
+    await chooseTheme(evaluate, 'dark');
+    await evaluate("localStorage.removeItem('sine.education.progress.v1')");
+  });
   await run(async (evaluate, send) => {
+    assert.equal(
+      await evaluate('document.documentElement.dataset.theme'),
+      'dark',
+    );
+    for (const width of [320, 640, 900, 1280, 1440, 1920]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height: width === 640 ? 350 : 800,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      assert.ok(
+        await evaluate(`(() => {
+        const nav = [...document.querySelectorAll('.section-nav button')];
+        return document.documentElement.scrollWidth <= ${width} &&
+          nav.length === 4 && nav.every((button) => {
+            const rect = button.getBoundingClientRect();
+            return rect.width > 0 && rect.left >= 0 && rect.right <= ${width};
+          });
+      })()`),
+        `Navigace nebo Přehled přetéká při ${width} px.`,
+      );
+    }
+    await send('Emulation.setDeviceMetricsOverride', {
+      // Equivalent layout and device density to a 900px window at 150% zoom.
+      width: 600,
+      height: 400,
+      deviceScaleFactor: 1.5,
+      mobile: false,
+    });
+    assert.ok(
+      await evaluate(`window.devicePixelRatio === 1.5 &&
+        document.documentElement.scrollWidth <= 600 &&
+        [...document.querySelectorAll('.section-nav button, .overview button')].every((button) => {
+          const rect = button.getBoundingClientRect();
+          return rect.width > 0 && rect.left >= 0 && rect.right <= 600;
+        })`),
+      'Přehled při 150% zvětšení přetéká.',
+    );
+
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await evaluate("document.querySelector('#nav-overview').focus()");
+    const tab = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 };
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', ...tab });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...tab });
+    assert.equal(await evaluate('document.activeElement.id'), 'nav-learning');
+    const activate = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32 };
+    await send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      text: ' ',
+      ...activate,
+    });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...activate });
+    assert.equal(
+      await evaluate(
+        "document.querySelector('#nav-learning').getAttribute('aria-current')",
+      ),
+      'page',
+    );
+    await evaluate("document.querySelector('#nav-overview').click()");
+    await send('Emulation.setFocusEmulationEnabled', { enabled: false });
+
     await evaluate(`(() => {
       window.sineEducationLaunches = { audio: 0, microphone: 0 };
       navigator.mediaDevices.getUserMedia = async () => {
@@ -299,9 +929,9 @@ try {
     })()`);
     assert.equal(
       await evaluate(
-        "document.querySelector('#tab-physics').getAttribute('aria-selected')",
+        "document.querySelector('#nav-overview').getAttribute('aria-current')",
       ),
-      'true',
+      'page',
     );
     await clickVisible(evaluate, 'Výuka');
     const titles = await evaluate(
@@ -315,103 +945,24 @@ try {
       mobile: false,
     });
     assert.ok(await evaluate('document.documentElement.scrollWidth <= 320'));
-    const seenPresets = new Set();
-    const seenTabs = new Set();
     for (const [lessonIndex, title] of titles.entries()) {
-      if (lessonIndex === 4) {
+      if (lessonIndex === 4 || screenshots) {
         await send('Emulation.setDeviceMetricsOverride', {
-          width: 900,
-          height: 760,
+          width: screenshots ? 1280 : 900,
+          height: 900,
           deviceScaleFactor: 1,
           mobile: false,
         });
       }
+      if (lessonIndex === 0)
+        await courseScreenshotPair(evaluate, send, '00-vyukova-cesta');
       await clickVisible(evaluate, title);
-      const ids = await evaluate(
-        "Array.from(document.querySelectorAll('.education-experiment button'), (button) => button.id)",
-      );
-      assert.ok(ids.length > 0);
-      for (const id of ids) {
-        await evaluate(
-          `document.getElementById(${JSON.stringify(id)}).click()`,
-        );
-        const tab = await evaluate(
-          "document.querySelector('header [aria-selected=true]').id",
-        );
-        seenTabs.add(tab);
-        if (tab === 'tab-synthesis')
-          seenPresets.add(
-            await evaluate("document.querySelector('#synthesis select').value"),
-          );
-        await clickVisible(evaluate, 'Zpět k lekci');
-        assert.equal(
-          await evaluate(
-            "document.querySelector('#education-lesson-title').textContent",
-          ),
-          title,
-        );
-        assert.equal(await evaluate('document.activeElement.id'), id);
-      }
-      await clickVisible(evaluate, 'Spustit kvíz');
-      assert.match(
-        await evaluate(
-          "document.querySelector('#education-quiz-title').textContent",
-        ),
-        /1 z 4/,
-      );
       if (lessonIndex === 0) {
-        for (const [index, value] of ['a', 'a', 'c', 'b'].entries()) {
-          const radio = `document.querySelector('.education-module input[value="${value}"]')`;
-          if (index === 0) {
-            await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-            await evaluate(`${radio}.focus()`);
-            const space = {
-              key: ' ',
-              code: 'Space',
-              windowsVirtualKeyCode: 32,
-            };
-            await send('Input.dispatchKeyEvent', {
-              type: 'keyDown',
-              text: ' ',
-              ...space,
-            });
-            await send('Input.dispatchKeyEvent', { type: 'keyUp', ...space });
-            assert.equal(await evaluate(`${radio}.checked`), true);
-            await send('Emulation.setFocusEmulationEnabled', {
-              enabled: false,
-            });
-          } else {
-            await evaluate(`${radio}.click()`);
-          }
-          await clickVisible(evaluate, 'Potvrdit odpověď');
-          await clickVisible(
-            evaluate,
-            index === 3 ? 'Zobrazit výsledek' : 'Další otázka',
-          );
-        }
-        assert.match(
-          await evaluate(
-            "document.querySelector('.education-module').textContent",
-          ),
-          /Správně 3 z 4/,
-        );
+        await walkFirstLesson(evaluate, send);
+        continue;
       }
-      await clickVisible(evaluate, 'Přehled lekcí');
+      await walkCourseLesson(evaluate, send, lessonIndex + 1);
     }
-    assert.deepEqual([...seenTabs].sort(), [
-      'tab-fourier',
-      'tab-physics',
-      'tab-recorder',
-      'tab-synthesis',
-    ]);
-    assert.deepEqual([...seenPresets].sort(), [
-      'beats',
-      'constructive-interference',
-      'destructive-interference',
-      'harmonics',
-      'pure-tone',
-      'square-wave-approximation',
-    ]);
     assert.deepEqual(await evaluate('window.sineEducationLaunches'), {
       audio: 0,
       microphone: 0,
@@ -420,16 +971,16 @@ try {
       await evaluate(
         "document.querySelector('.education-module progress').value",
       ),
-      1,
+      8,
     );
   });
 
   await run(async (evaluate, send) => {
     assert.equal(
       await evaluate(
-        "document.querySelector('[role=tab][aria-selected=true]').id",
+        "document.querySelector('#nav-overview').getAttribute('aria-current')",
       ),
-      'tab-physics',
+      'page',
     );
     for (const width of [320, 900]) {
       await send('Emulation.setDeviceMetricsOverride', {
@@ -578,10 +1129,15 @@ try {
       );
     }
     await setMedium('vacuum');
-    assert.deepEqual((await physicsLayout()).columns, []);
-    assert.deepEqual((await physicsLayout()).lengths, []);
+    await waitFor(async () => {
+      const { columns, lengths } = await physicsLayout();
+      return columns.length === 0 && lengths.length === 0;
+    }, 'Po přepnutí do vakua zůstaly zobrazené částice nebo vlnové délky.');
     await setMedium('water');
-    assert.ok((await physicsLayout()).columns.length > 0);
+    await waitFor(
+      async () => (await physicsLayout()).columns.length > 0,
+      'Částice se po návratu z vakua neobnovily.',
+    );
     const highlighted = await physicsLayout();
     await evaluate(
       "document.querySelector('#physics .physics-check input').click()",
@@ -660,11 +1216,41 @@ try {
         );
       }
     }
-    await evaluate("document.querySelector('#tab-recorder').click()");
-    await evaluate("document.querySelector('#tab-physics').click()");
+    const pausedDark = await particles();
+    const beforeTheme = await physicsLayout();
+    await chooseTheme(evaluate, 'light');
+    assert.equal(
+      await evaluate(
+        "JSON.parse(localStorage.getItem('sine.preferences.v1')).theme",
+      ),
+      'light',
+    );
+    await openTool(evaluate, 'physics');
+    await waitFor(async () => {
+      const pixels = await physicsPixels();
+      return (
+        pixels.length === 3 &&
+        pixels.every(({ drawn }) => drawn) &&
+        (await particles()) !== pausedDark
+      );
+    }, 'Pozastavený Canvas nebyl překreslen ve světlém režimu.');
+    assert.deepEqual(await physicsLayout(), beforeTheme);
+    assert.ok(
+      await evaluate(
+        "Boolean([...document.querySelectorAll('#physics button')].find((button) => button.textContent === 'Spustit animaci'))",
+      ),
+    );
+    const pausedLight = await particles();
+    await evaluate(
+      'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+    );
+    assert.equal(await particles(), pausedLight);
+
+    await openTool(evaluate, 'recorder');
+    await openTool(evaluate, 'physics');
     await physicsButton('Obnovit výchozí nastavení');
     assert.ok(Math.abs((await physicsLayout()).extent - 5.145) < 1e-8);
-    await evaluate("document.querySelector('#tab-synthesis').click()");
+    await openTool(evaluate, 'synthesis');
     const chooseWave = (preset) =>
       evaluate(`(() => {
       const field = document.querySelector('#synthesis select');
@@ -758,7 +1344,7 @@ try {
     );
     assert.equal(await evaluate('window.sineTeachingStarts'), 0);
     await evaluate('window.sineRestoreStart()');
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    await openTool(evaluate, 'recorder');
     assert.equal(
       await evaluate("document.querySelector('#physics').hidden"),
       true,
@@ -843,7 +1429,7 @@ try {
       ),
       true,
     );
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    await openTool(evaluate, 'recorder');
     const probe = await evaluate(`(() => {
       const canvas = document.querySelector('.spectrum canvas');
       const bounds = canvas.getBoundingClientRect();
@@ -861,7 +1447,7 @@ try {
     assert.match(probe.text, /Kurzor ≈ 20 Hz · FFT bin/);
     assert.ok(probe.guide);
 
-    await evaluate("document.querySelector('#tab-fourier').click()");
+    await openTool(evaluate, 'fourier');
     const from = await evaluate(`(() => {
       const selection = document.querySelector('.analysis-window');
       selection.focus();
@@ -877,10 +1463,10 @@ try {
         position: item.getAttribute('aria-valuenow'),
       };
     })()`);
-    assert.equal(selection.outline, 'rgb(21, 86, 154)');
+    assert.equal(selection.outline, 'rgb(23, 109, 122)');
     assert.ok(selection.width >= 2);
     assert.notEqual(selection.position, from);
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    await openTool(evaluate, 'recorder');
     const options = await evaluate(`(() => {
       const preset = document.querySelector('[aria-label="Předvolba ekvalizéru"]');
       const chart = document.querySelector('.spectrum-chart');
@@ -1042,7 +1628,7 @@ try {
       0,
     );
     assert.equal(await evaluate('window.sineStarts'), 1);
-    await evaluate("document.querySelector('#tab-fourier').click()");
+    await openTool(evaluate, 'fourier');
     assert.match(
       await evaluate(
         "document.querySelector('#recorder [role=status]').textContent",
@@ -1057,40 +1643,218 @@ try {
         Boolean(document.querySelector('#spectrum-title'))`).catch(() => false),
       'Nahrávka po obnovení okna chybí.',
     );
+    await clickVisible(evaluate, 'Výuka');
+    await clickVisible(evaluate, 'Co je vlastně zvuk?');
+    await clickVisible(evaluate, 'Předchozí část');
+    await clickVisible(evaluate, 'Předchozí část');
+    assert.match(
+      await evaluate(
+        "document.querySelector('.course-position p').textContent",
+      ),
+      /Část 6 z 8/,
+    );
   });
 
   await run(async (evaluate, send) => {
+    const profileBeforeTeaching = await evaluate(`({
+      progress: localStorage.getItem('sine.education.progress.v1'),
+      preferences: localStorage.getItem('sine.preferences.v1'),
+    })`);
+    await waitFor(
+      () =>
+        evaluate(
+          "document.querySelector('#recorder .signal-details dd')?.textContent === '10 s'",
+        ),
+      'Test oddělené výukové nahrávky potřebuje původní laboratorní nahrávku.',
+    );
+    await clickVisible(evaluate, 'Výuka');
+    await clickVisible(evaluate, 'Jak počítač zachytí zvuk?');
+    await clickVisible(evaluate, 'Předchozí část');
+    assert.match(
+      await evaluate(
+        "document.querySelector('.interactive-lesson').textContent",
+      ),
+      /Vlastní krátký zvuk/,
+    );
+    for (const theme of ['dark', ...(screenshots ? ['light'] : [])]) {
+      await chooseTheme(evaluate, theme);
+      await clickVisible(evaluate, 'Výuka');
+      await evaluate(`void (navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException('Test odmítnutého oprávnění', 'NotAllowedError');
+      })`);
+      await clickVisible(evaluate, 'Nahrát ukázku');
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.course-capture [role=alert]')?.textContent?.includes('Syntetická ukázka')",
+          ),
+        'Výuka nenabídla funkční náhradu po odmítnutí mikrofonu.',
+      );
+      const reveal = await evaluate(
+        `[...document.querySelectorAll('.interactive-lesson button')].some((button) => button.textContent === 'Zobrazit spektrum')`,
+      );
+      if (reveal) await clickVisible(evaluate, 'Zobrazit spektrum');
+      assert.match(
+        await evaluate(
+          "document.querySelector('.interactive-lesson').textContent",
+        ),
+        /Syntetická ukázka.*Hz/s,
+      );
+      await captureCourse(evaluate, send, 'L6-odmitnuty-mikrofon');
+      await evaluate(`(() => {
+        window.sineTeachingStops = 0;
+        navigator.mediaDevices.getUserMedia = async () => {
+          const context = new AudioContext();
+          const source = context.createOscillator();
+          source.frequency.value = 440;
+          const output = context.createMediaStreamDestination();
+          source.connect(output);
+          source.start();
+          const [track] = output.stream.getAudioTracks();
+          const stop = track.stop.bind(track);
+          track.stop = () => {
+            window.sineTeachingStops++;
+            stop();
+            source.stop();
+            void context.close();
+          };
+          await context.resume();
+          return output.stream;
+        };
+      })()`);
+      await clickVisible(evaluate, 'Nahrát ukázku');
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.course-capture [role=status]')?.textContent?.includes('výukové nahrávání')",
+          ),
+        'Výukový mikrofon nedodal PCM.',
+      );
+      await captureCourse(evaluate, send, 'L6-vyukove-nahravani');
+      await clickVisible(evaluate, 'Ukončit nahrávání');
+      await waitFor(
+        () =>
+          evaluate(
+            "Boolean(document.querySelector('.course-capture input[type=checkbox]'))",
+          ),
+        'Výuková nahrávka nebyla zpracována.',
+      );
+      assert.equal(await evaluate('window.sineTeachingStops'), 1);
+      await captureCourse(evaluate, send, 'L6-hotova-vyukova-nahravka');
+      await clickVisible(evaluate, 'Nahrát ukázku');
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.course-capture [role=status]')?.textContent?.includes('výukové nahrávání')",
+          ),
+        'Navazující test ukončení nezískal PCM.',
+      );
+      await selectCoursePart(evaluate, 5);
+      await waitFor(
+        () => evaluate('window.sineTeachingStops === 2'),
+        'Přímý přechod neuvolnil výukový mikrofon.',
+      );
+      await selectCoursePart(evaluate, 6);
+      assert.equal(
+        await evaluate(
+          "Boolean(document.querySelector('.course-capture input[type=checkbox]'))",
+        ),
+        false,
+      );
+      await clickVisible(evaluate, 'Nahrát ukázku');
+      await waitFor(
+        () =>
+          evaluate(
+            "document.querySelector('.course-capture [role=status]')?.textContent?.includes('výukové nahrávání')",
+          ),
+        'Navazující test opuštění Výuky nezískal PCM.',
+      );
+      await openTool(evaluate, 'recorder');
+      await waitFor(
+        () => evaluate('window.sineTeachingStops === 3'),
+        'Opuštění Výuky neuvolnilo mikrofon.',
+      );
+      assert.equal(
+        await evaluate(
+          "document.querySelector('#recorder .signal-details dd')?.textContent",
+        ),
+        '10 s',
+      );
+      await clickVisible(evaluate, 'Výuka');
+      assert.equal(
+        await evaluate(
+          "Boolean(document.querySelector('.course-capture input[type=checkbox]'))",
+        ),
+        false,
+      );
+    }
+    await evaluate(`(() => {
+      const values = ${JSON.stringify(profileBeforeTeaching)};
+      for (const [key, value] of [
+        ['sine.education.progress.v1', values.progress],
+        ['sine.preferences.v1', values.preferences],
+      ]) {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      }
+    })()`);
+  });
+
+  await run(async (evaluate, send) => {
+    assert.equal(
+      await evaluate('document.documentElement.dataset.theme'),
+      'light',
+    );
+    assert.equal(
+      await evaluate("document.querySelector('.overview progress').value"),
+      8,
+    );
+    assert.match(
+      await evaluate("document.querySelector('.overview-last').textContent"),
+      /Co je vlastně zvuk/,
+    );
+    await evaluate(
+      "document.querySelector('.overview .primary-action').click()",
+    );
+    assert.match(
+      await evaluate(
+        "document.querySelector('.course-position p').textContent",
+      ),
+      /Část 6 z 8.*Dokončené části 8 z 8/,
+    );
+    await clickVisible(evaluate, 'Zpět na výukovou cestu');
+    await chooseTheme(evaluate, 'dark');
     await waitFor(
       () => evaluate("Boolean(document.querySelector('#spectrum-title'))"),
       'Nahrávka po restartu chybí.',
     );
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    await openTool(evaluate, 'recorder');
     await evaluate(
       `localStorage.setItem('sine.desktop.smoke.unrelated', 'preserve')`,
     );
-    await evaluate("document.querySelector('#tab-physics').click()");
+    await openTool(evaluate, 'physics');
     await clickVisible(evaluate, 'Výuka');
     assert.equal(
       await evaluate(
         "document.querySelector('.education-module progress').value",
       ),
-      1,
+      8,
     );
-    await clickVisible(evaluate, 'Pokračovat · Jak můžeme změnit zvuk?');
+    await clickVisible(evaluate, 'Jak můžeme změnit zvuk?');
     assert.match(
       await evaluate(
         "document.querySelector('#education-quiz-title').textContent",
       ),
       /1 z 4/,
     );
-    await clickVisible(evaluate, 'Přehled lekcí');
+    await clickVisible(evaluate, 'Zpět na výukovou cestu');
     await clickVisible(evaluate, 'Resetovat výukový pokrok');
     await clickVisible(evaluate, 'Zrušit reset');
     assert.equal(
       await evaluate(
         "document.querySelector('.education-module progress').value",
       ),
-      1,
+      8,
     );
     await clickVisible(evaluate, 'Resetovat výukový pokrok');
     await clickVisible(evaluate, 'Potvrdit smazání pokroku');
@@ -1112,7 +1876,7 @@ try {
       await evaluate("Boolean(document.querySelector('#spectrum-title'))"),
       true,
     );
-    await evaluate("document.querySelector('#tab-recorder').click()");
+    await openTool(evaluate, 'recorder');
     await installEqualizerPointer(evaluate);
     await evaluate(`(() => {
       const selector = document.querySelector('.spectrum select');
@@ -1236,5 +2000,6 @@ try {
     'SINE funguje bez sítě: lekce, kvízy, obnova a reset pokroku, fyzikální simulace, výukové předvolby, AudioWorklet, uložení, obnovení okna, restart a smazání ověřeny se syntetickým vstupem.',
   );
 } finally {
+  await server.close();
   await rm(profile, { recursive: true, force: true });
 }

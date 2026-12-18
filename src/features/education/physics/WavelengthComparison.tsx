@@ -30,18 +30,24 @@ export default function WavelengthComparison({ wave }: { wave: Wave }) {
               preserveAspectRatio="none"
               aria-hidden="true"
             >
-              <line x1={0} x2={PLOT_WIDTH} y1={24} y2={24} stroke="#bcbcbc" />
+              <line
+                x1={0}
+                x2={PLOT_WIDTH}
+                y1={24}
+                y2={24}
+                stroke="var(--plot-axis)"
+              />
               <path
                 d={path}
                 fill="none"
-                stroke="#075a9c"
+                stroke="var(--data-1)"
                 strokeWidth={2}
                 vectorEffect="non-scaling-stroke"
               />
               <path
                 d={`M 0 46 V 52 H ${end} V 46`}
                 fill="none"
-                stroke="#666"
+                stroke="var(--plot-text)"
                 vectorEffect="non-scaling-stroke"
               />
             </svg>

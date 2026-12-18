@@ -113,6 +113,7 @@ describe('Fyzika zvuku v aplikaci', () => {
         </StrictMode>,
       ),
     );
+    await click('Laboratoř');
   });
 
   afterEach(async () => {

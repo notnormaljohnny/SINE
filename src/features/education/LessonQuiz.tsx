@@ -13,6 +13,8 @@ export default function LessonQuiz({
   onBack,
   onRetry,
   onNext,
+  onList,
+  interactive = false,
 }: {
   lesson: Lesson;
   progress: LessonProgress;
@@ -20,6 +22,8 @@ export default function LessonQuiz({
   onBack: () => void;
   onRetry: () => void;
   onNext?: () => void;
+  onList?: () => void;
+  interactive?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
@@ -38,7 +42,10 @@ export default function LessonQuiz({
 
   if (!attempt || !question) {
     return (
-      <section aria-labelledby="education-quiz-title">
+      <section
+        className={interactive ? 'course-quiz' : undefined}
+        aria-labelledby="education-quiz-title"
+      >
         <h3 id="education-quiz-title" tabIndex={-1} ref={heading}>
           Výsledek kvízu
         </h3>
@@ -53,6 +60,11 @@ export default function LessonQuiz({
           <button type="button" onClick={onBack}>
             Zpět k výkladu
           </button>
+          {onList && (
+            <button type="button" onClick={onList}>
+              Zpět na výukovou cestu
+            </button>
+          )}
           {onNext && (
             <button type="button" onClick={onNext}>
               Další lekce
@@ -64,7 +76,10 @@ export default function LessonQuiz({
   }
   const correct = question.options.find(({ id }) => id === question.correct);
   return (
-    <section aria-labelledby="education-quiz-title">
+    <section
+      className={interactive ? 'course-quiz' : undefined}
+      aria-labelledby="education-quiz-title"
+    >
       <h3 id="education-quiz-title" tabIndex={-1} ref={heading}>
         Otázka {index + 1} z {lesson.quiz.length}
       </h3>
@@ -97,7 +112,12 @@ export default function LessonQuiz({
         </fieldset>
         {answer ? (
           <>
-            <p tabIndex={-1} ref={feedback}>
+            <p
+              className="education-feedback"
+              data-correct={answer.optionId === question.correct}
+              tabIndex={-1}
+              ref={feedback}
+            >
               <strong>
                 {answer.optionId === question.correct
                   ? 'Správně.'
@@ -107,6 +127,7 @@ export default function LessonQuiz({
             </p>
             <button
               type="button"
+              className={interactive ? 'primary-action' : undefined}
               onClick={() => onChange(nextQuestion(lesson, progress))}
             >
               {index === lesson.quiz.length - 1
@@ -115,7 +136,11 @@ export default function LessonQuiz({
             </button>
           </>
         ) : (
-          <button type="submit" disabled={!attempt.selected}>
+          <button
+            type="submit"
+            className={interactive ? 'primary-action' : undefined}
+            disabled={!attempt.selected}
+          >
             Potvrdit odpověď
           </button>
         )}{' '}

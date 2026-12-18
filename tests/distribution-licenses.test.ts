@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
-it('obsahuje úplná licenční oznámení v produkčním balíku', () => {
+it('obsahuje úplná licenční oznámení a ověřitelnou offline distribuci v produkčním balíku', async () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const output = mkdtempSync(join(tmpdir(), 'sine-license-test-'));
   const read = (...path: string[]) => readFileSync(join(...path), 'utf8');
@@ -19,6 +19,12 @@ it('obsahuje úplná licenční oznámení v produkčním balíku', () => {
         stdio: 'pipe',
       },
     );
+    expect(
+      execFileSync(process.execPath, ['scripts/verify-web.mjs', output], {
+        cwd: root,
+        encoding: 'utf8',
+      }),
+    ).toContain('Ověřen webový artefakt');
     expect(read(output, 'LICENSE')).toBe(read(root, 'LICENSE'));
     const notices = read(output, 'THIRD_PARTY_LICENSES.txt');
     const included = [...notices.matchAll(/^([\w.-]+) \S+ — MIT$/gm)].map(

@@ -1,6 +1,52 @@
-# Výuka ve verzi 0.8.0
+# Výuka
 
-V záložce **Fyzika zvuku** přepni ze **Simulace** na **Výuku**. Každá z osmi lekcí obsahuje úvodní situaci, vysvětlení, pokus, rozbor očekávaného pozorování, shrnutí a čtyři otázky. Pokusy otevírají nástroje, které už v aplikaci existují. Tlačítko **Zpět k lekci** tě vrátí ke stejnému pokusu. Výběr předvolby při otevření pokusu může nahradit nastavení ve Skládání vln. Mikrofon a poslech se ovládají samostatně.
+V hlavní navigaci otevři **Výuku**. Výuková cesta rozděluje osm přístupných lekcí na **Základy zvuku** (1–3), **Skládání zvukových vln** (4–5) a **Digitální zvuk** (6–8). Pořadí pomáhá začátečníkovi od pozorování zdroje k měření a analýze. **Přehled** nabízí první část, pokračování ve skutečně rozehrané lekci nebo opakování. Každá lekce vede od krátkého výkladu přes pokus přímo ve Výuce k původním čtyřem otázkám. Výuka a Laboratoř mají vlastní pracovní stav.
+
+## Co je vlastně zvuk?
+
+V první lekci student střídá pozorování, změnu parametru a ověření výsledku přímo na stejné stránce. Každá část má jeden hlavní cíl.
+
+| Část                                | Pozorování nebo ověření                                                                                                           |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Kde se bere zvuk?                | Vlastní ilustrace upevněné struny znázorňuje zdroj poruchy ve vzduchu.                                                            |
+| 2. Co je kmitání?                   | Pomalá idealizovaná struna se pohybuje kolem rovnováhy. Student ji spustí, zastaví nebo projde cyklus ručně.                      |
+| 3. Rovnovážná poloha a výchylka     | Porovná kladnou, zápornou a nulovou výchylku. Nastaví bod do rovnováhy při nenulové amplitudě.                                    |
+| 4. Jak daleko až kmit dosáhne?      | Zvětší krajní výchylky a potom je vynuluje změnou relativní amplitudy.                                                            |
+| 5. Od kmitání ke zvuku              | Sleduje membránu, částice vzduchu a zhuštění i zředění na prostorovém grafu.                                                      |
+| 6. Částice kmitá, porucha postupuje | Porovná jednu sledovanou částici s postupujícím zhuštěním.                                                                        |
+| 7. Co se stane bez vzduchu?         | Zaznamená předpověď, přepne ze vzduchu do vakua a ověří, že membrána zůstává zdrojem pohybu, zatímco porucha se bez látky nešíří. |
+| 8. Co už o zvuku víš                | Shrne rozdíl mezi výchylkou, amplitudou a šířením. Čtyři původní otázky nabídnou vysvětlení i opakování.                          |
+
+Struna je nový idealizovaný základní mód s pevnými konci a normalizovanou výchylkou. Nezahrnuje tlumení, vyšší módy ani skutečný přenos zvuku ze struny. Podélný pokus bere stejný výpočet a Canvas vykreslování jako laboratoř. Používá ustálenou harmonickou vlnu o 200 Hz, nikoli náběh poruchy při zapnutí. Částice jsou reprezentativní vzorky. Model pohyb zveličuje a animaci zpomaluje. [OpenStax – stojaté vlny na struně](https://openstax.org/books/university-physics-volume-1/pages/16-6-standing-waves-and-resonance) · [OpenStax – zvukové vlny](https://openstax.org/books/university-physics-volume-1/pages/17-1-sound-waves)
+
+Úkol s rovnováhou ověřuje absolutní výchylku do 0,005 normalizovaného rozsahu při nenulové amplitudě. Úkol s amplitudou vyžaduje nejprve zvětšení nad výchozích 45 % a potom hodnotu 0 %. Úkol s vakuem ověřuje skutečnou nepřítomnost hodnoty vlny ve zvoleném prostředí. Chybná předpověď má vlastní vysvětlení. Praktické části lze přeskočit a znovu navštívit.
+
+## Průchod a ruční ověření všech lekcí
+
+| Lekce                               | Části | Praktická kontrola                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------- | ----: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Co je vlastně zvuk?                 |     8 | Projdi části uvedené výše. Zkontroluj, že při nulové amplitudě struna stojí a ve vakuu se hýbe jen zdroj.                                                                                                                                                                                                                               |
+| Jak se zvuk šíří?                   |     7 | Projdi přenos, zhuštění, podélný pohyb, časy průchodu, prostředí, vakuum a kvíz. Na stejné dráze 10 m porovnej vzduch (29,15 ms), vodu (6,76 ms) a ocel (1,68 ms). Ve vakuu čas chybí. Prostorový graf má vždy tři vlnové délky.                                                                                                        |
+| Proč každý zvuk zní jinak?          |     6 | Projdi výšku tónu, periodu, amplitudu, vlnovou délku, vztah v = fλ a kvíz. Změň 200 na 400 Hz. Perioda klesne z 5 na 2,5 ms a vlnová délka na polovinu. Zvětši amplitudu při 200 Hz a zkontroluj, že perioda zůstala stejná.                                                                                                            |
+| Co se stane, když se zvuky potkají? |     6 | Projdi součet, soufázový a protifázový pokus, nestejné amplitudy, rázy a kvíz. Nastav stejné amplitudy, porovnej 0° a 180° a pak u 440 Hz nastav druhý tón na 444 Hz.                                                                                                                                                                   |
+| Proč poznáme kytaru od klavíru?     |     5 | Porovnej čistý tón, harmonické, lichou aproximaci obdélníku, obálky a kvíz. Zapni druhou a třetí harmonickou vedle základu. Porovnej obálky při stejných frekvencích. Model představuje ilustrativní tóny.                                                                                                                              |
+| Jak počítač zachytí zvuk?           |     7 | Projdi převod mikrofonu, vzorkování, alias, kvantování, spektrum, vlastní ukázku a kvíz. Nastav vzorkovací frekvenci pod dvojnásobek tónu. Porovnej Hannovo spektrum místní syntetické ukázky s jejím PCM. Odečti dominantní frekvenci, zadej ji v Hz a ověř ji s tolerancí jednoho FFT binu. Zkus odmítnutí oprávnění a použij ukázku. |
+| Dá se zvuk rozebrat na součástky?   |     6 | Projdi známý součet, FFT, délku okna, rekonstrukci, další signál a kvíz. Vyzkoušej krátké a dlouhé okno. Nech jedinou nejsilnější složku a porovnej graf i poslech s úsekem na stejné škále.                                                                                                                                            |
+| Jak můžeme změnit zvuk?             |     6 | Projdi výšky, decibely, basy, středový filtr, předvolby a kvíz. Zeslab vyšší tón alespoň o 6 dB vůči hlubokému. Zvýrazni oblast kolem 1 kHz alespoň o 3 dB proti hlubokému tónu. Porovnej poslech původních a upravených vzorků.                                                                                                        |
+
+## Jak fungují části lekcí a pokusy
+
+Číslované segmenty nad výkladem jsou tlačítka. Přímým výběrem můžeš otevřít kteroukoli část včetně shrnutí a kvízu. Název se ukáže při najetí myší nebo zaměření klávesnicí. Tab přejde mezi tlačítky, Enter a mezerník vybranou část otevřou. Tlačítka jsou dostupná i dotykem. Zelená čára a symbol ✓ značí splnění, tyrkysová čára označuje aktuální část a šedá nedokončenou. Aktuální i dokončená část si ponechá symbol ✓.
+
+Přímý výběr mění poslední otevřenou pozici. Samotná návštěva se nezapočítá jako splnění. Při postupném přechodu tlačítkem Další část platí dosavadní pravidla dokončení. Praktický úkol vyžaduje ověření výsledku a kvíz dokončí až zobrazení skóre. Rozpracovaný kvíz se znovu otevře na uložené otázce. Kliknutí na aktuální část její experiment neobnovuje ani nezastavuje. Přehled ukazuje poslední skutečně otevřenou část.
+
+`course/curriculum.ts` sdružuje stabilní identifikátory a pořadí částí. `course/firstLesson.ts` zachovává strukturu první lekce. `InteractiveLesson` řídí aktuální část, potvrzení úkolu a původní `LessonQuiz`. Ověření úkolu čte aktuální výsledek modelu. Po neúspěšném ověření dostane student vodítko a může to zkusit znovu. Praktickou část lze přeskočit. Obnovení pokusu vrátí hodnoty modelu. Výsledek kvízu, splněné úkoly a potvrzené části mají vlastní stav.
+
+Model vlny používá sdílené fyzikální výpočty a vykreslování Canvasu. Výukové experimenty s živými grafy a se zvukem vlastní své ovladače a zvukové prostředky. Při změně části se uvolní. Při skrytí Výuky se zastaví animace, poslech i výukový mikrofon. V Nastavení lze změnit motiv a vrátit se k otevřené části. Výukové PCM je v paměti bloku experimentu. Při opuštění části nebo přepnutí z Výuky se zahodí. Grafy stejných úseků používají společné měřítko pro porovnatelné amplitudy.
+
+Při rozšíření kurzu přidej stabilní ID a otázky do `lessonCatalog.ts` a pořadí částí do `course/curriculum.ts`. Další model připoj přes `Demo.tsx` a ověř jeho výsledek i uvolnění zdrojů. Stávající ID zachovej kvůli obnově pokroku. Regresní testy pokrývají také přechod mezi částmi a načtení staršího kvízu.
+
+## Odborné podklady všech lekcí
 
 | Lekce                               | Pokus a ověřené podklady                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -23,11 +69,18 @@ Simulace představuje jednu podélnou harmonickou vlnu v homogenním prostředí
 
 ## Pokrok a soukromí
 
+Klíč `sine.education.progress.v1` zůstává ve verzi 1. Každá lekce má nepovinnou položku `steps` s ID právě zobrazené části, potvrzenými částmi, splněnými úkoly, předpovědí a příznakem otevřeného kvízu. Starší data se načítají přímo. Historické dokončení zůstává platné a žádný nový úkol se nepřipíše. Rozehraný starší kvíz se otevře ve shrnutí dané lekce na původní otázce. Části uložené v 009B1 si zachovají identifikátory. Neplatné ID a neplatné hodnoty se zahodí. Načtení samo nic nezapisuje. Při selhání zápisu zůstává uložená verze a změny fungují v paměti.
+
 Na zařízení se ukládá identifikátor poslední otevřené lekce, stav rozehrané otázky, potvrzené odpovědi a poslední i nejlepší skóre dokončených pokusů. Lekce se označí jako dokončená po zobrazení výsledku bez ohledu na skóre. Nový pokus ponechá předchozí skóre až do nového výsledku. Poškozená data se načítají jen v bezpečně použitelném rozsahu. Pokrok má vlastní klíč `sine.education.progress.v1`. Potvrzený reset smaže tento klíč a zachovává nahrávku v IndexedDB. Nepřístupné úložiště oznámí aplikace ve výuce a použije dočasný pokrok v paměti.
 
 ## Ruční ověření
 
-1. Spusť zabalenou aplikaci s odpojenou sítí. Otevři **Fyzika zvuku → Výuka**, projdi seznam osmi lekcí a v první otevři simulaci. Porovnej nenulovou amplitudu s nulou a vrať se tlačítkem **Zpět k lekci**.
+1. Otevři produkční web, počkej na připravený offline režim a pak odpoj síť. Otevři **Výuku** a v první lekci projdi osm částí. Najdi rovnováhu při nenulové amplitudě, potom vynuluj amplitudu a porovnej vzduch s vakuem. Dohrání všech úkolů ověř před výsledkem kvízu.
 2. V lekci o interferenci otevři rázy. Zkontroluj obálku a poslech spusť ručně. Zkus také ručně přepnout hlavní záložku a vrátit se k výuce. V lekci o digitálním zvuku zkus samohlásku a tlesknutí nebo použij náhradní pokus při odmítnutí mikrofonu.
-3. Ve výuce potvrď správnou i chybnou odpověď a ověř vysvětlení. Po čtyřech otázkách porovnej výsledek s přehledem. Otevři další lekci, začni kvíz, ukonči aplikaci a po spuštění použij možnost pokračovat.
-4. Reset nejprve zruš, potom potvrď. Ověř vynulování výuky a otevři v rekordéru původní uloženou nahrávku. V úzkém okně zkus výuku projít také klávesnicí, včetně výběru rádia a návratu z pokusu.
+3. Ve výuce potvrď správnou i chybnou odpověď a ověř vysvětlení. Po čtyřech otázkách porovnej výsledek s přehledem. Otevři další lekci, začni kvíz, zavři kartu a po novém otevření použij možnost pokračovat.
+4. Reset nejprve zruš, potom potvrď. Ověř vynulování výuky a otevři v rekordéru původní uloženou nahrávku. V úzkém okně zkus výuku projít také klávesnicí, včetně výběru rádia a přechodu mezi částmi.
+
+5. V lekci 6 začni vlastní nahrávku, opusť část a ověř zhasnutí indikátoru mikrofonu. Nahraj krátkou samohlásku, porovnej průběh a FFT. Pak otevři Laboratoř a zkontroluj původní nahrávku. Poslech spusť vždy ručně.
+6. Zopakuj průchod ve světlém i tmavém motivu. Zkontroluj zejména kontrast popisků a čitelnost ovladačů při 320 px a při zvětšení. Poslech příkladů používá omezenou úroveň a krátký přechod. Začni s nízkou hlasitostí zařízení.
+
+Výuka používá stejný prohlížečový AudioWorklet a náhradní MediaRecorder jako rekordér, ale předává mu dočasné úložiště v paměti. Omezení oprávnění a podporu Safari sdílí s rekordérem. Místní syntetické signály používají skutečné PCM a FFT a fungují offline. Toto digitální měření používá normalizované vzorky, takže bez kalibrace neslouží k určení hladiny v dB SPL.

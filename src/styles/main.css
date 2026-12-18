@@ -1,37 +1,8 @@
-:root {
-  font-family: system-ui, sans-serif;
-  color: #222;
-  background: #fff;
-  color-scheme: light;
-  line-height: 1.55;
-}
-
-body {
-  margin: 0;
-}
-
-.shell {
-  width: min(72rem, calc(100% - 2rem));
-  margin-inline: auto;
-  padding-block: 1.25rem 2rem;
-}
-
-.description {
-  max-width: 55ch;
-  margin-top: 0.75rem;
-}
-
-.version {
-  color: #444;
-  font-size: 0.875rem;
-  font-weight: 650;
-}
-
 .intro-nav {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 1rem;
+  margin-top: 0;
 }
 
 .recorder {
@@ -48,22 +19,6 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
-}
-
-button,
-select,
-input {
-  font: inherit;
-}
-
-button {
-  min-block-size: 2.5rem;
-  padding-inline: 0.6rem;
-}
-
-:focus-visible {
-  outline: 2px solid #222;
-  outline-offset: 2px;
 }
 
 .recording-time {
@@ -89,7 +44,7 @@ button {
 }
 
 [role='alert'] {
-  color: #a2231d;
+  color: var(--error);
 }
 
 .waveform {
@@ -100,18 +55,18 @@ button {
   display: block;
   width: 100%;
   height: clamp(7rem, 24vw, 11rem);
-  background: #fff;
+  background: var(--plot);
 }
 
 .waveform figcaption {
   margin-bottom: 0.4rem;
-  color: #444;
+  color: var(--muted);
 }
 
 .waveform-axis {
   display: flex;
   justify-content: space-between;
-  color: #444;
+  color: var(--muted);
   font-size: 0.875rem;
   margin-top: 0.3rem;
 }
@@ -138,7 +93,7 @@ button {
   justify-content: space-between;
   align-items: flex-end;
   min-width: 1.75rem;
-  color: #444;
+  color: var(--muted);
   font-size: 0.875rem;
 }
 
@@ -146,7 +101,7 @@ button {
   position: relative;
   min-height: 1.4em;
   margin-top: 0.3rem;
-  color: #444;
+  color: var(--muted);
   font-size: 0.875rem;
   white-space: nowrap;
 }
@@ -189,7 +144,7 @@ button {
   width: 3px;
   height: clamp(7rem, 24vw, 11rem);
   border: 0;
-  background: #7f4300;
+  background: var(--warning);
 }
 
 .waveform-seek::-moz-range-thumb {
@@ -197,11 +152,12 @@ button {
   height: clamp(7rem, 24vw, 11rem);
   border: 0;
   border-radius: 0;
-  background: #7f4300;
+  background: var(--warning);
 }
 
 .spectrum-plot {
   position: relative;
+  background: var(--plot);
 }
 
 .spectrum-tooltip {
@@ -211,8 +167,8 @@ button {
   overflow: hidden;
   overflow-wrap: anywhere;
   padding: 0.3rem 0.45rem;
-  border: 1px solid #666;
-  background: #fff;
+  border: 1px solid var(--control-border);
+  background: var(--surface);
   font-size: 0.8rem;
   line-height: 1.25;
   pointer-events: none;
@@ -223,7 +179,7 @@ button {
   z-index: 1;
   bottom: 0;
   inline-size: 1px;
-  background: rgb(127 67 0 / 80%);
+  background: var(--warning);
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -235,7 +191,7 @@ button {
   inset-inline-start: 50%;
   inline-size: 5px;
   block-size: 5px;
-  background: #7f4300;
+  background: var(--warning);
   transform: translate(-50%, -50%);
 }
 
@@ -267,10 +223,10 @@ button {
   position: absolute;
   box-sizing: border-box;
   inset-block: 0;
-  outline: 1px solid #15569a;
+  outline: 1px solid var(--accent);
   outline-offset: -1px;
   min-inline-size: 2px;
-  background: rgb(21 86 154 / 18%);
+  background: var(--plot-select);
   cursor: grab;
 }
 
@@ -279,7 +235,7 @@ button {
 }
 
 .analysis-window:focus-visible {
-  outline: 2px solid #15569a;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -311,7 +267,7 @@ button {
 
 .sine-controls fieldset {
   min-inline-size: 0;
-  border: 1px solid #bcbcbc;
+  border: 1px solid var(--border);
 }
 
 .sine-controls label,
@@ -335,7 +291,7 @@ button {
 }
 
 .frequency-controls input[aria-invalid='true'] {
-  border-color: #a2231d;
+  border-color: var(--error);
 }
 
 .eq-settings {
@@ -346,7 +302,7 @@ button {
 
 .eq-settings fieldset {
   min-inline-size: 0;
-  border: 1px solid #bcbcbc;
+  border: 1px solid var(--border);
 }
 
 .eq-settings label {
@@ -388,7 +344,7 @@ button {
 .spectrum-units {
   display: flex;
   justify-content: space-between;
-  color: #444;
+  color: var(--muted);
   font-size: 0.875rem;
   margin-bottom: 0.25rem;
 }
@@ -410,7 +366,7 @@ button {
   padding: 0;
   transform: translate(-50%, -50%);
   border: 2px solid currentColor;
-  background: #fff;
+  background: var(--plot);
   border-radius: 50%;
   font-weight: 700;
   pointer-events: auto;
@@ -445,8 +401,8 @@ button {
   flex-wrap: wrap;
   gap: 0.25rem;
   padding: 0.25rem;
-  border: 1px solid #bbb;
-  background: #fff;
+  border: 1px solid var(--control-border);
+  background: var(--plot);
   pointer-events: auto;
 }
 
@@ -506,13 +462,13 @@ button {
   display: block;
   width: 100%;
   height: 9rem;
-  background: #fff;
+  background: var(--plot);
 }
 
 .physics-figure p {
   max-width: 65ch;
   margin: 0.25rem 0 0;
-  color: #444;
+  color: var(--muted);
 }
 
 .learning-note,
@@ -559,23 +515,12 @@ button {
   width: min(100%, 20rem);
 }
 
-.education-lessons li,
-.education-experiment,
-.education-return {
+.education-lessons li {
   margin-block: 1rem;
 }
 
 .education-lessons li p {
   margin-block: 0.25rem;
-}
-
-.education-experiment h5 {
-  margin-block: 0.5rem;
-  font-size: 1rem;
-}
-
-.education-experiment details {
-  margin-block-start: 0.75rem;
 }
 
 .education-answer {
@@ -588,18 +533,7 @@ button {
   min-inline-size: 0;
 }
 
-.education-example {
-  width: min(100%, 24rem);
-  margin: 1rem 0;
-}
-
-.education-example svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
 .education-reset {
-  border-inline-start: 3px solid #777;
+  border-inline-start: 3px solid var(--control-border);
   padding-inline-start: 1rem;
 }

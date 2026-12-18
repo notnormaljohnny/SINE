@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { lessons } from '../src/features/education/lessonCatalog';
-import { wavePresets } from '../src/features/education/wavePresets';
+import {
+  courseGroups,
+  firstSteps,
+} from '../src/features/education/course/firstLesson';
+import { curriculum } from '../src/features/education/course/curriculum';
 import {
   confirmAnswer,
   emptyProgress,
@@ -23,16 +27,25 @@ describe('katalog a lokální pokrok ve výuce', () => {
       'fourier-analysis',
       'sound-equalization',
     ]);
+    expect(courseGroups.map(({ ids }) => ids.length)).toEqual([3, 2, 3]);
+    expect(courseGroups.flatMap(({ ids }) => [...ids])).toEqual(
+      lessons.map(({ id }) => id),
+    );
+    expect(new Set(firstSteps.map(({ id }) => id)).size).toBe(8);
+    expect(
+      firstSteps.filter(
+        ({ content }) => content.kind === 'wave' || content.kind === 'string',
+      ),
+    ).toHaveLength(6);
     const ids = lessons.flatMap(({ quiz }) => quiz.map(({ id }) => id));
     expect(ids).toHaveLength(32);
     expect(new Set(ids).size).toBe(32);
-    const usedPresets = new Set<string>();
     for (const lesson of lessons) {
       expect(lesson.quiz).toHaveLength(4);
-      expect(lesson.experiments.length).toBeGreaterThan(0);
-      expect(
-        lesson.sections.every(({ paragraphs }) => paragraphs.length > 0),
-      ).toBe(true);
+      const steps = curriculum[lesson.id];
+      expect(new Set(steps.map(({ id }) => id)).size).toBe(steps.length);
+      expect(steps.at(-1)?.content.kind).toBe('quiz');
+      expect(steps.some((step) => 'task' in step && step.task)).toBe(true);
       for (const question of lesson.quiz) {
         expect(question.options).toHaveLength(3);
         expect(new Set(question.options.map(({ id }) => id)).size).toBe(3);
@@ -41,24 +54,7 @@ describe('katalog a lokální pokrok ve výuce', () => {
         ).toHaveLength(1);
         expect(question.explanation.length).toBeGreaterThan(25);
       }
-      for (const experiment of lesson.experiments) {
-        expect(experiment.steps.length).toBeGreaterThan(0);
-        expect(experiment.observe.length).toBeGreaterThan(0);
-        expect(experiment.result.length).toBeGreaterThan(0);
-        expect([
-          'physics',
-          'recorder',
-          'fourier',
-          'equalizer',
-          'synthesis',
-        ]).toContain(experiment.target.tool);
-        if (experiment.target.tool === 'synthesis')
-          usedPresets.add(experiment.target.preset);
-      }
     }
-    expect([...usedPresets].sort()).toEqual(
-      wavePresets.map(({ id }) => id).sort(),
-    );
   });
 
   it('odmítne poškozený JSON nebo nepodporovanou verzi a zachová platnou část', () => {

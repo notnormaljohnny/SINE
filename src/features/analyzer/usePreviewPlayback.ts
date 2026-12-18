@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { playPcm, type PlaybackSession } from '../../audio/playback';
 import type { PcmSignal } from '../../dsp/pcm';
 
@@ -15,6 +15,21 @@ export function usePreviewPlayback() {
   const [error, setError] = useState(false);
 
   useEffect(() => () => operation.current?.controller.abort(), []);
+  const stopInBackground = useEffectEvent(() => {
+    if (operation.current) stop();
+  });
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) stopInBackground();
+    };
+    const onPageHide = () => stopInBackground();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, []);
 
   function stop() {
     const previous = operation.current;
