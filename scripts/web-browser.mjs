@@ -28,7 +28,13 @@ async function useTool(page, title) {
 
 async function installSyntheticMicrophone(page, fallback = false) {
   await page.evaluate((fallback) => {
-    window.sineCaptured = { stops: 0, streams: 0, mime: null };
+    window.sineCaptured = {
+      stops: 0,
+      streams: 0,
+      mime: null,
+      ready: false,
+      closed: false,
+    };
     window.sineWorklet ??= window.AudioWorkletNode;
     window.sineMediaRecorder ??= window.MediaRecorder;
     window.AudioWorkletNode = fallback ? undefined : window.sineWorklet;
@@ -47,29 +53,51 @@ async function installSyntheticMicrophone(page, fallback = false) {
           },
         })
       : undefined;
-    navigator.mediaDevices.getUserMedia = async () => {
-      const ctx = new AudioContext();
-      const oscillator = ctx.createOscillator();
-      oscillator.frequency.value = 440;
-      const gain = ctx.createGain();
-      gain.gain.value = 0.1;
-      const destination = ctx.createMediaStreamDestination();
-      oscillator.connect(gain).connect(destination);
-      oscillator.start();
-      const [track] = destination.stream.getAudioTracks();
-      window.sineCaptured.streams++;
-      const originalStop = track.stop.bind(track);
-      track.stop = () => {
-        if (track.readyState === 'ended') return;
-        window.sineCaptured.stops++;
-        originalStop();
-        oscillator.stop();
-        void ctx.close();
-      };
-      await ctx.resume();
-      return destination.stream;
-    };
+    // The test input starts from its own trusted gesture. It is not a second
+    // audio-context activation inside SINE's click handler (which is unreliable
+    // on some headless WebKit runs). Only SINE's getUserMedia call hands it over.
+    const trigger = document.createElement('button');
+    trigger.id = 'sine-test-input';
+    trigger.textContent = 'Připravit syntetický testovací vstup';
+    trigger.style.cssText = 'position:fixed;bottom:0;left:0;z-index:10000';
+    document.body.append(trigger);
+    trigger.addEventListener(
+      'click',
+      async () => {
+        const ctx = new AudioContext();
+        const oscillator = ctx.createOscillator();
+        oscillator.frequency.value = 440;
+        const gain = ctx.createGain();
+        gain.gain.value = 0.1;
+        const destination = ctx.createMediaStreamDestination();
+        oscillator.connect(gain).connect(destination);
+        oscillator.start();
+        const [track] = destination.stream.getAudioTracks();
+        const originalStop = track.stop.bind(track);
+        track.stop = () => {
+          if (track.readyState === 'ended') return;
+          window.sineCaptured.stops++;
+          originalStop();
+          oscillator.stop();
+          void ctx.close().then(() => {
+            window.sineCaptured.closed = true;
+          });
+        };
+        await ctx.resume();
+        navigator.mediaDevices.getUserMedia = async () => {
+          window.sineCaptured.streams++;
+          return destination.stream;
+        };
+        window.sineCaptured.ready = true;
+        trigger.remove();
+      },
+      { once: true },
+    );
   }, fallback);
+  await page.locator('#sine-test-input').click();
+  await page.waitForFunction(() => window.sineCaptured.ready, undefined, {
+    timeout: 12000,
+  });
 }
 
 async function recordLaboratory(page, fallback = false) {
@@ -104,6 +132,7 @@ async function recordLaboratory(page, fallback = false) {
     .click();
   await page.locator('#recorder .signal-details').waitFor({ timeout: 15000 });
   assert.equal(await page.evaluate(() => window.sineCaptured.stops), 1);
+  await page.waitForFunction(() => window.sineCaptured.closed);
   assert.match(
     await page.locator('#recorder .signal-details').textContent(),
     /Počet kanálů1/,
@@ -277,7 +306,9 @@ async function testEngine(engine) {
     await page.locator('#recorder .recorder-controls button').first().click();
     await page.locator('#recorder progress').waitFor();
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-    await page.waitForFunction(() => window.sineCaptured.stops === 1);
+    await page.waitForFunction(
+      () => window.sineCaptured.stops === 1 && window.sineCaptured.closed,
+    );
     await click(page, 'Nastavení');
     await page.getByRole('radio', { name: 'Světlý režim' }).check();
     // On Linux Firefox closing the final tab also tears down its browser
