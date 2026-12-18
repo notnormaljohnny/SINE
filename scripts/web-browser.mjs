@@ -90,7 +90,14 @@ async function recordLaboratory(page, fallback = false) {
     );
     throw error;
   }
-  await page.waitForTimeout(600);
+  await page.waitForFunction(
+    () => {
+      const progress = document.querySelector('#recorder progress');
+      return progress && progress.value <= progress.max - 0.5;
+    },
+    undefined,
+    { timeout: 15000 },
+  );
   await page
     .locator('#recorder .recorder-controls button')
     .filter({ hasText: /Zastavit nahrávání/ })
@@ -111,6 +118,8 @@ async function recordLaboratory(page, fallback = false) {
     .locator('#recorder .signal-details dd')
     .first()
     .textContent();
+  const seconds = Number(duration.replace(/[^0-9,.-]/g, '').replace(',', '.'));
+  assert.ok(seconds >= 0.1 && seconds <= 10, duration);
   const mime = await page.evaluate(() => window.sineCaptured.mime);
   if (fallback) assert.ok(mime, 'MediaRecorder nenahlásil skutečný formát.');
   console.log(
@@ -271,8 +280,11 @@ async function testEngine(engine) {
     await page.waitForFunction(() => window.sineCaptured.stops === 1);
     await click(page, 'Nastavení');
     await page.getByRole('radio', { name: 'Světlý režim' }).check();
+    // On Linux Firefox closing the final tab also tears down its browser
+    // window. Open an empty tab first, then close the application tab.
+    const reopened = await context.newPage();
     await page.close();
-    page = await context.newPage();
+    page = reopened;
     await page.goto(server.url);
     await ready(page);
     assert.equal(
