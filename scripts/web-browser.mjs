@@ -74,8 +74,9 @@ async function installSyntheticMicrophone(page, fallback = false) {
         oscillator.start();
         const [track] = destination.stream.getAudioTracks();
         const originalStop = track.stop.bind(track);
+        window.sineCaptured.track = track;
         track.stop = () => {
-          if (track.readyState === 'ended') return;
+          if (window.sineCaptured.stops) return;
           window.sineCaptured.stops++;
           originalStop();
           oscillator.stop();
@@ -84,7 +85,8 @@ async function installSyntheticMicrophone(page, fallback = false) {
           });
         };
         await ctx.resume();
-        navigator.mediaDevices.getUserMedia = async () => {
+        window.sineMediaDevices ??= navigator.mediaDevices;
+        window.sineMediaDevices.getUserMedia = async () => {
           window.sineCaptured.streams++;
           return destination.stream;
         };
@@ -131,8 +133,12 @@ async function recordLaboratory(page, fallback = false) {
     .filter({ hasText: /Zastavit nahrávání/ })
     .click();
   await page.locator('#recorder .signal-details').waitFor({ timeout: 15000 });
-  assert.equal(await page.evaluate(() => window.sineCaptured.stops), 1);
-  await page.waitForFunction(() => window.sineCaptured.closed);
+  await page.waitForFunction(
+    () =>
+      window.sineCaptured.stops === 1 &&
+      window.sineCaptured.closed &&
+      window.sineCaptured.track.readyState === 'ended',
+  );
   assert.match(
     await page.locator('#recorder .signal-details').textContent(),
     /Počet kanálů1/,
@@ -155,6 +161,27 @@ async function recordLaboratory(page, fallback = false) {
     `  ${fallback ? 'MediaRecorder ' + mime : 'AudioWorklet PCM'}: ${duration}, stop streamu 1`,
   );
   return duration;
+}
+
+async function verifyUnavailableFallback(page) {
+  await page.evaluate(() => {
+    window.sineUnsupportedRequests = 0;
+    window.AudioWorkletNode = undefined;
+    window.MediaRecorder = undefined;
+    window.sineMediaDevices.getUserMedia = async () => {
+      window.sineUnsupportedRequests++;
+      throw new Error('Unsupported path must not request the input');
+    };
+  });
+  await page.locator('#recorder .recorder-controls button').first().click();
+  const error = page.locator('#recorder [role=alert]');
+  await error.waitFor();
+  assert.match(
+    await error.textContent(),
+    /nepodporuje potřebná zvuková rozhraní/,
+  );
+  assert.equal(await page.evaluate(() => window.sineUnsupportedRequests), 0);
+  await page.locator('#recorder .signal-details').waitFor();
 }
 
 async function visitCourse(page) {
@@ -267,7 +294,8 @@ async function testEngine(engine) {
     await click(page, 'Jak počítač zachytí zvuk?');
     await selectSection(page, 6);
     await page.evaluate(() => {
-      navigator.mediaDevices.getUserMedia = async () => {
+      window.sineMediaDevices = navigator.mediaDevices;
+      window.sineMediaDevices.getUserMedia = async () => {
         throw new DOMException('denied', 'NotAllowedError');
       };
     });
@@ -301,13 +329,24 @@ async function testEngine(engine) {
     await useTool(page, 'Nahrávání a spektrum');
     await page.locator('.spectrum .analysis-controls input').first().check();
     assert.equal(await page.locator('.eq-point').count(), 3);
-    await recordLaboratory(page, true);
+    const fallbackAvailable = await page.evaluate(
+      () => typeof window.sineMediaRecorder === 'function',
+    );
+    if (fallbackAvailable) await recordLaboratory(page, true);
+    else
+      console.log(
+        '  MediaRecorder není v tomto enginu dostupný; ověřuji srozumitelnou chybu bez požadavku na mikrofon.',
+      );
+    await verifyUnavailableFallback(page);
     await installSyntheticMicrophone(page);
     await page.locator('#recorder .recorder-controls button').first().click();
     await page.locator('#recorder progress').waitFor();
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     await page.waitForFunction(
-      () => window.sineCaptured.stops === 1 && window.sineCaptured.closed,
+      () =>
+        window.sineCaptured.stops === 1 &&
+        window.sineCaptured.closed &&
+        window.sineCaptured.track.readyState === 'ended',
     );
     await click(page, 'Nastavení');
     await page.getByRole('radio', { name: 'Světlý režim' }).check();
