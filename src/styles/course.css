@@ -95,7 +95,7 @@
 .course-position button:focus-visible {
   background: var(--hover);
 }
-.course-position button[aria-current='step'] {
+.course-position li button[aria-current='step'] {
   border-color: var(--accent);
   background: var(--selected);
   color: var(--text);

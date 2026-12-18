@@ -767,6 +767,13 @@ async function verifyPartNavigation(evaluate, send) {
         ),
       'Chybí název části při najetí.',
     );
+    if (navigationScreenshots) {
+      // DevTools screenshot capture can clear synthetic hover. Focus keeps the
+      // identical catalogue label visible in the screenshot.
+      await evaluate(
+        "document.querySelectorAll('.course-position button')[4].focus()",
+      );
+    }
     await snapshot('03-nazev-segmentu');
     await send('Input.dispatchMouseEvent', {
       type: 'mousePressed',
@@ -836,6 +843,19 @@ async function verifyPartNavigation(evaluate, send) {
     assert.equal(
       await evaluate("Boolean(document.querySelector('.course-solved'))"),
       true,
+    );
+    assert.ok(
+      await evaluate(`(() => {
+        const [completed, incomplete, current] = document.querySelectorAll('.course-position button');
+        const colors = [completed, incomplete, current].map(button => getComputedStyle(button).borderBottomColor);
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--accent)';
+        document.body.append(probe);
+        const accent = getComputedStyle(probe).color;
+        probe.remove();
+        return new Set(colors).size === 3 && colors[2] === accent;
+      })()`),
+      'Dokončený aktuální segment musí mít tyrkysovou čáru odlišenou od zelené a šedé.',
     );
     await snapshot('06-dokoncena-aktualni-cast');
     await send('Emulation.setFocusEmulationEnabled', { enabled: false });
